@@ -52,7 +52,7 @@ Built with **Kotlin**, **Jetpack Compose**, and **AndroidX Media3 (ExoPlayer)**,
 |---|---|
 | **D-Pad Up / Down** (`CH+` / `CH-`) | Switch to the next / previous channel (works in fullscreen and while the banner is visible) |
 | **Center / OK / Enter** | Show the top channel banner; execute the focused icon or dialog/EPG selection |
-| **D-Pad Left / Right** | Move across the 5 banner action icons, or scroll horizontally through EPG time slots |
+| **D-Pad Left / Right** | Move across the 6 banner action icons, or scroll horizontally through EPG time slots |
 | **Back** | Collapse expanded program info, close dialogs/EPG/settings, or hide the channel banner |
 | **Digits `0`–`9`** | Direct channel number tuning |
 | **Guide** / **Info** / **Menu** | Direct shortcuts to EPG, expanded program info, and Settings |
@@ -60,10 +60,11 @@ Built with **Kotlin**, **Jetpack Compose**, and **AndroidX Media3 (ExoPlayer)**,
 ### Banner Action Icons (Left to Right)
 
 1. **Program Info** — Expands or collapses the full program description panel beneath the banner.
-2. **Audio Language** — Opens the audio track selector popup (when multiple audio tracks exist).
-3. **Subtitles (CC)** — Opens the subtitle selector popup (includes **Off / No subtitles**).
-4. **EPG Guide** — Opens the full-screen late-1990s DIRECTV-style Electronic Program Guide.
-5. **Settings** — Opens Receiver Settings (M3U source, XMLTV source, Reload List, Demo Channels, and App Language).
+2. **Stream Statistics** — Opens the live technical stream statistics popup (URL, codecs, container, HD/SD/LQ quality, real-time bitrate, transfer speed, audio tracks, and subtitle tracks with charset).
+3. **Audio Language** — Opens the audio track selector popup (when multiple audio tracks exist).
+4. **Subtitles (CC)** — Opens the subtitle selector popup (includes **Off / No subtitles**).
+5. **EPG Guide** — Opens the full-screen late-1990s DIRECTV-style Electronic Program Guide.
+6. **Settings** — Opens Receiver Settings (M3U source, XMLTV source, Reload List, Demo Channels, and App Language).
 
 ---
 
@@ -145,6 +146,17 @@ adb install -r app/build/outputs/apk/release/app-release.apk
 ---
 
 ## Changelog
+
+### v0.0.9
+- **Stream Metadata Group in Statistics Popup**: Added a new **Metadata** section right after the subtitle tracks in the Stream Statistics dialog, displaying all non-audio/non-subtitle metadata detected in the active stream (including ID3 frames, ICY/Shoutcast headers & stream titles, Vorbis comments, MP4/MDTA tags, EMSG/SCTE-35 events, HLS track metadata, `MediaMetadata` fields, and `METADATA` stream tracks), fully localized across all 10 languages.
+
+### v0.0.8
+- **Live Stream Statistics Icon & Popup**: Added a dedicated **Stream Statistics** icon in the channel banner (positioned between **Program Info** and **Audio Language**) that opens a live-updating retro statistics dialog displaying:
+  - Stream URL, video codec, container format, quality tier (`HD`, `SD`, or `LQ` with resolution & FPS), real-time stream bitrate, and live video transfer speed.
+  - Active audio codec, audio bitrate, channel layout, sample rate, and whether multiple audio tracks are available (listing every audio track's name, codec, and language).
+  - Subtitle track availability, listing every available subtitle track with its language, format, and charset.
+- **Radio / Audio-Only Animated Screen**: When tuning to a radio or audio-only channel (without a video track), displays a retro late-90s DIRECTV Music/Radio screen with a smooth animated segmented LED spectrum equalizer and channel header.
+- **Bottom-Left Music Metadata Overlay**: For MP3, Shoutcast/Icecast (`Icy-MetaData`), ID3, Vorbis, or other streams carrying track metadata, displays a translucent retro overlay in the bottom-left corner with the song title, artist/author, and album.
 
 ### v0.0.7
 - **Embedded HLS Closed Captions (CEA-608 / CEA-708) Fix**: Configured HLS playback with `setAllowChunklessPreparation(false)` and `DefaultHlsExtractorFactory(..., exposeCea608WhenMissingDeclarations = true)` so streams carrying embedded MPEG-TS/H.264 SEI closed captions without manifest declarations (such as CBS News) properly expose selectable subtitle tracks (`CC1 (CEA-608)`, etc.) instead of showing only the **Off** option.

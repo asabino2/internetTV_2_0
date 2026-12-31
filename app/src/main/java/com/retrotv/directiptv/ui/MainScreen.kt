@@ -14,10 +14,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.Text
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -36,7 +38,10 @@ import com.retrotv.directiptv.i18n.LocalAppStrings
 import com.retrotv.directiptv.player.PlaybackStatus
 import com.retrotv.directiptv.ui.components.ChannelBannerOverlay
 import com.retrotv.directiptv.ui.components.DirectvEpgOverlay
+import com.retrotv.directiptv.ui.components.MediaMetadataOverlay
+import com.retrotv.directiptv.ui.components.RadioVisualizerOverlay
 import com.retrotv.directiptv.ui.components.SettingsOverlay
+import com.retrotv.directiptv.ui.components.StreamStatsDialog
 import com.retrotv.directiptv.ui.components.TrackDialogItem
 import com.retrotv.directiptv.ui.components.TrackSelectorDialog
 import com.retrotv.directiptv.ui.theme.RetroColors
@@ -97,6 +102,35 @@ fun MainScreen(
                     },
             )
 
+            // 1b. Radio / Audio-Only Animated Visualizer (shown when channel has audio only, no video)
+            if (currentChannel != null &&
+                state.playerState.isAudioOnly &&
+                state.playerState.status == PlaybackStatus.PLAYING &&
+                state.overlayMode != OverlayMode.EPG &&
+                state.overlayMode != OverlayMode.SETTINGS &&
+                state.overlayMode != OverlayMode.LANGUAGE_DIALOG
+            ) {
+                RadioVisualizerOverlay(
+                    channel = currentChannel,
+                    logoUrl = state.epgData.resolveLogoUrl(currentChannel),
+                    stationName = state.playerState.mediaMetadata.station,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+
+            // 1c. Bottom-Left Track Metadata Overlay (Song, Artist, Album for MP3 / ICY / ID3 / Vorbis)
+            if (currentChannel != null &&
+                state.playerState.mediaMetadata.hasDisplayableInfo() &&
+                state.overlayMode != OverlayMode.EPG &&
+                state.overlayMode != OverlayMode.SETTINGS &&
+                state.overlayMode != OverlayMode.LANGUAGE_DIALOG
+            ) {
+                MediaMetadataOverlay(
+                    metadata = state.playerState.mediaMetadata,
+                    modifier = Modifier.align(Alignment.BottomStart),
+                )
+            }
+
             // 2. Retro DIRECTV Buffering / No Signal OSD Box
             if (currentChannel != null &&
                 state.overlayMode != OverlayMode.EPG &&
@@ -152,7 +186,8 @@ fun MainScreen(
             if (currentChannel != null &&
                 (state.overlayMode == OverlayMode.BANNER ||
                     state.overlayMode == OverlayMode.AUDIO_DIALOG ||
-                    state.overlayMode == OverlayMode.SUBTITLE_DIALOG)
+                    state.overlayMode == OverlayMode.SUBTITLE_DIALOG ||
+                    state.overlayMode == OverlayMode.STATS_DIALOG)
             ) {
                 ChannelBannerOverlay(
                     channel = currentChannel,
@@ -166,6 +201,30 @@ fun MainScreen(
                     onIconClick = { idx -> viewModel.activateBannerIcon(idx) },
                     modifier = Modifier.align(Alignment.TopCenter),
                 )
+            }
+
+            // 4b. Stream Statistics Popup (triggered by the Stream Stats icon)
+            if (currentChannel != null && state.overlayMode == OverlayMode.STATS_DIALOG) {
+                val statsScrollState = rememberScrollState()
+                LaunchedEffect(viewModel) {
+                    viewModel.statsScrollEvents.collect { delta ->
+                        val target = (statsScrollState.value + delta).coerceIn(0, statsScrollState.maxValue)
+                        statsScrollState.animateScrollTo(target)
+                    }
+                }
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(Color(0x88000000)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    StreamStatsDialog(
+                        channel = currentChannel,
+                        stats = state.playerState.streamStats,
+                        scrollState = statsScrollState,
+                        onDismiss = { viewModel.closeSubDialogToBanner() },
+                    )
+                }
             }
 
             // 5. Audio Language Selector Popup (Icon 2)

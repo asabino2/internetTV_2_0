@@ -154,7 +154,7 @@ fun SettingsOverlay(
                         .padding(horizontal = 10.dp, vertical = 4.dp),
                 ) {
                     Text(
-                        text = "INTERNET TV 2.0  •  v0.0.7",
+                        text = "INTERNET TV 2.0  •  v0.0.9",
                         color = RetroColors.FocusGoldBright,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.ExtraBold,

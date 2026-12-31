@@ -26,8 +26,11 @@ import com.retrotv.directiptv.ui.components.EPG_WINDOW_DURATION_MS
 import com.retrotv.directiptv.ui.components.findProgramAtCursor
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -38,6 +41,7 @@ enum class OverlayMode {
     BANNER,
     AUDIO_DIALOG,
     SUBTITLE_DIALOG,
+    STATS_DIALOG,
     EPG,
     SETTINGS,
     LANGUAGE_DIALOG,
@@ -89,6 +93,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private var bannerAutoHideJob: Job? = null
     private var digitTuneJob: Job? = null
 
+    private val _statsScrollEvents = MutableSharedFlow<Int>(extraBufferCapacity = 16)
+    val statsScrollEvents: SharedFlow<Int> = _statsScrollEvents.asSharedFlow()
+
     init {
         // Observe ExoPlayer state
         viewModelScope.launch {
@@ -97,11 +104,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
         }
 
-        // Live 1-second clock tick for authentic DIRECTV banner & EPG clock
+        // Live 1-second clock tick for authentic DIRECTV banner, EPG clock, and live stream stats
         viewModelScope.launch {
             while (true) {
                 delay(1000L)
                 _uiState.update { it.copy(nowMs = System.currentTimeMillis()) }
+                if (_uiState.value.overlayMode == OverlayMode.STATS_DIALOG) {
+                    playerManager.refreshStatsSnapshot()
+                }
             }
         }
 
@@ -434,6 +444,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 scheduleBannerAutoHide(20000L)
             }
 
+            BannerActionIcon.STATS -> {
+                openStreamStats()
+            }
+
             BannerActionIcon.AUDIO -> {
                 cancelBannerAutoHide()
                 playerManager.refreshCurrentTracks()
@@ -513,6 +527,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         scheduleBannerAutoHide(10000L)
     }
 
+    fun openStreamStats() {
+        cancelBannerAutoHide()
+        playerManager.refreshCurrentTracks()
+        playerManager.refreshStatsSnapshot()
+        _uiState.update { it.copy(overlayMode = OverlayMode.STATS_DIALOG) }
+    }
+
     fun closeSubDialogToBanner() {
         _uiState.update { it.copy(overlayMode = OverlayMode.BANNER) }
         scheduleBannerAutoHide(10000L)
@@ -528,7 +549,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     /**
-     * Centralized Android TV remote control handler.
+     * Centralized Android TV remote control key-down handler.
      * Returns true if the key event was consumed.
      */
     fun handleRemoteKeyDown(keyCode: Int): Boolean {
@@ -555,6 +576,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             OverlayMode.BANNER -> handleKeyInBanner(keyCode)
             OverlayMode.AUDIO_DIALOG -> handleKeyInAudioDialog(keyCode)
             OverlayMode.SUBTITLE_DIALOG -> handleKeyInSubtitleDialog(keyCode)
+            OverlayMode.STATS_DIALOG -> handleKeyInStatsDialog(keyCode)
             OverlayMode.LANGUAGE_DIALOG -> handleKeyInLanguageDialog(keyCode)
             OverlayMode.EPG -> handleKeyInEpg(keyCode)
             OverlayMode.SETTINGS -> false
@@ -641,6 +663,26 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
             else -> false
         }
+    }
+
+    private fun handleKeyInStatsDialog(keyCode: Int): Boolean = when (keyCode) {
+        KeyEvent.KEYCODE_DPAD_UP -> {
+            _statsScrollEvents.tryEmit(-160)
+            true
+        }
+        KeyEvent.KEYCODE_DPAD_DOWN -> {
+            _statsScrollEvents.tryEmit(160)
+            true
+        }
+        KeyEvent.KEYCODE_BACK,
+        KeyEvent.KEYCODE_DPAD_CENTER,
+        KeyEvent.KEYCODE_ENTER,
+        KeyEvent.KEYCODE_NUMPAD_ENTER,
+        -> {
+            closeSubDialogToBanner()
+            true
+        }
+        else -> true
     }
 
     private fun handleKeyInAudioDialog(keyCode: Int): Boolean {

@@ -4,23 +4,31 @@ import android.content.Context
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import androidx.annotation.OptIn
 import androidx.media3.common.C
 import androidx.media3.common.Format
 import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
+import androidx.media3.common.Metadata
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.ParserException
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.Tracks
+import androidx.media3.common.VideoSize
 import androidx.media3.common.util.TimestampAdjuster
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.common.util.Util
+import androidx.media3.datasource.DataSource
+import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.HttpDataSource
+import androidx.media3.datasource.TransferListener
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.analytics.AnalyticsListener
 import androidx.media3.exoplayer.analytics.PlayerId
 import androidx.media3.exoplayer.hls.DefaultHlsExtractorFactory
 import androidx.media3.exoplayer.hls.HlsExtractorFactory
@@ -31,9 +39,18 @@ import androidx.media3.exoplayer.source.MediaSource
 import androidx.media3.exoplayer.source.UnrecognizedInputFormatException
 import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
 import androidx.media3.extractor.DefaultExtractorsFactory
-import androidx.media3.extractor.Extractor
 import androidx.media3.extractor.ExtractorInput
 import androidx.media3.extractor.ExtractorsFactory
+import androidx.media3.container.MdtaMetadataEntry
+import androidx.media3.extractor.metadata.emsg.EventMessage
+import androidx.media3.extractor.metadata.icy.IcyHeaders
+import androidx.media3.extractor.metadata.icy.IcyInfo
+import androidx.media3.extractor.metadata.id3.CommentFrame
+import androidx.media3.extractor.metadata.id3.PrivFrame
+import androidx.media3.extractor.metadata.id3.TextInformationFrame
+import androidx.media3.extractor.metadata.id3.UrlLinkFrame
+import androidx.media3.extractor.metadata.scte35.SpliceCommand
+import androidx.media3.extractor.metadata.vorbis.VorbisComment
 import androidx.media3.extractor.text.DefaultSubtitleParserFactory
 import androidx.media3.extractor.text.SubtitleParser
 import androidx.media3.extractor.ts.DefaultTsPayloadReaderFactory
@@ -43,8 +60,13 @@ import com.retrotv.directiptv.i18n.AppLanguage
 import com.retrotv.directiptv.i18n.AppStrings
 import com.retrotv.directiptv.i18n.AppStringsProvider
 import com.retrotv.directiptv.model.AudioTrackOption
+import com.retrotv.directiptv.model.AudioTrackStatsInfo
 import com.retrotv.directiptv.model.Channel
+import com.retrotv.directiptv.model.MediaTrackMetadata
+import com.retrotv.directiptv.model.MetadataEntryStats
+import com.retrotv.directiptv.model.StreamStats
 import com.retrotv.directiptv.model.SubtitleTrackOption
+import com.retrotv.directiptv.model.SubtitleTrackStatsInfo
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -52,6 +74,7 @@ import okhttp3.OkHttpClient
 import java.net.ConnectException
 import java.net.SocketTimeoutException
 import java.net.UnknownHostException
+import java.util.ArrayDeque
 import java.util.Locale
 import java.util.concurrent.TimeUnit
 
@@ -80,6 +103,9 @@ data class PlayerStateSnapshot(
     ),
     val currentAudioLanguageLabel: String = AppStringsProvider.forLanguage(AppLanguage.fromDeviceLocale()).defaultAudioLabel,
     val subtitlesEnabled: Boolean = false,
+    val isAudioOnly: Boolean = false,
+    val mediaMetadata: MediaTrackMetadata = MediaTrackMetadata(),
+    val streamStats: StreamStats = StreamStats(),
 )
 
 @OptIn(UnstableApi::class)
@@ -92,6 +118,37 @@ class IptvPlayerManager(
     private var currentChannel: Channel? = null
     private var isAutoReconnecting: Boolean = false
     private var reconnectAttempt: Int = 0
+    private var estimatedBandwidthBps: Long = 0L
+    private var icyBitrateBps: Int = -1
+    private var currentVideoFormat: Format? = null
+    private var currentAudioFormat: Format? = null
+    private var currentVideoSize: VideoSize = VideoSize.UNKNOWN
+    private val collectedStreamMetadata = LinkedHashMap<String, String>()
+
+    // Rolling transfer throughput window (last 3 seconds) for real-time bitrate & transfer speed
+    private data class TransferSample(val timestampMs: Long, val bytes: Long)
+    private val transferLock = Any()
+    private val transferSamples = ArrayDeque<TransferSample>()
+
+    private val transferListener = object : TransferListener {
+        override fun onTransferInitializing(source: DataSource, dataSpec: DataSpec, isNetwork: Boolean) = Unit
+        override fun onTransferStart(source: DataSource, dataSpec: DataSpec, isNetwork: Boolean) = Unit
+        override fun onTransferEnd(source: DataSource, dataSpec: DataSpec, isNetwork: Boolean) = Unit
+
+        override fun onBytesTransferred(
+            source: DataSource,
+            dataSpec: DataSpec,
+            isNetwork: Boolean,
+            bytesTransferred: Int,
+        ) {
+            if (bytesTransferred <= 0) return
+            val now = SystemClock.elapsedRealtime()
+            synchronized(transferLock) {
+                transferSamples.addLast(TransferSample(now, bytesTransferred.toLong()))
+                pruneOldTransferSamplesLocked(now)
+            }
+        }
+    }
 
     private val mainHandler = Handler(Looper.getMainLooper())
 
@@ -147,6 +204,7 @@ class IptvPlayerManager(
 
     private val okHttpDataSourceFactory = OkHttpDataSource.Factory(playbackHttpClient)
         .setUserAgent(ContentLoader.DEFAULT_USER_AGENT)
+        .setTransferListener(transferListener)
 
     private val dataSourceFactory = DefaultDataSource.Factory(context, okHttpDataSourceFactory)
 
@@ -246,6 +304,37 @@ class IptvPlayerManager(
                 .build()
         }
 
+    private val analyticsListener = object : AnalyticsListener {
+        override fun onBandwidthEstimate(
+            eventTime: AnalyticsListener.EventTime,
+            totalLoadTimeMs: Int,
+            totalBytesLoaded: Long,
+            bitrateEstimate: Long,
+        ) {
+            if (bitrateEstimate > 0L) {
+                estimatedBandwidthBps = bitrateEstimate
+            }
+        }
+
+        override fun onVideoInputFormatChanged(
+            eventTime: AnalyticsListener.EventTime,
+            format: Format,
+            decoderReuseEvaluation: androidx.media3.exoplayer.DecoderReuseEvaluation?,
+        ) {
+            currentVideoFormat = format
+            refreshStatsSnapshot()
+        }
+
+        override fun onAudioInputFormatChanged(
+            eventTime: AnalyticsListener.EventTime,
+            format: Format,
+            decoderReuseEvaluation: androidx.media3.exoplayer.DecoderReuseEvaluation?,
+        ) {
+            currentAudioFormat = format
+            refreshStatsSnapshot()
+        }
+    }
+
     private val listener = object : Player.Listener {
         override fun onPlaybackStateChanged(playbackState: Int) {
             when (playbackState) {
@@ -318,10 +407,24 @@ class IptvPlayerManager(
         override fun onTracksChanged(tracks: Tracks) {
             refreshTracks(tracks)
         }
+
+        override fun onVideoSizeChanged(videoSize: VideoSize) {
+            currentVideoSize = videoSize
+            refreshStatsSnapshot()
+        }
+
+        override fun onMediaMetadataChanged(mediaMetadata: MediaMetadata) {
+            mergeMediaMetadata(mediaMetadata)
+        }
+
+        override fun onMetadata(metadata: Metadata) {
+            extractStreamMetadataEntries(metadata)
+        }
     }
 
     init {
         player.addListener(listener)
+        player.addAnalyticsListener(analyticsListener)
     }
 
     fun updateStrings(newStrings: AppStrings) {
@@ -337,6 +440,12 @@ class IptvPlayerManager(
         currentChannel = channel
         isAutoReconnecting = false
         reconnectAttempt = 0
+        currentVideoFormat = null
+        currentAudioFormat = null
+        currentVideoSize = VideoSize.UNKNOWN
+        icyBitrateBps = -1
+        collectedStreamMetadata.clear()
+        synchronized(transferLock) { transferSamples.clear() }
         cancelTuningTimeout()
         cancelReconnect()
 
@@ -354,6 +463,9 @@ class IptvPlayerManager(
             errorMessage = null,
             isReconnecting = false,
             reconnectAttempt = 0,
+            isAudioOnly = false,
+            mediaMetadata = MediaTrackMetadata(),
+            streamStats = StreamStats(streamUrl = channel.streamUrl),
         )
         scheduleTuningTimeout()
 
@@ -364,6 +476,16 @@ class IptvPlayerManager(
 
     fun refreshCurrentTracks() {
         refreshTracks(player.currentTracks)
+    }
+
+    fun refreshStatsSnapshot() {
+        val tracks = player.currentTracks
+        val stats = buildStreamStats(tracks)
+        val audioOnly = detectAudioOnly(tracks)
+        _state.value = _state.value.copy(
+            isAudioOnly = audioOnly,
+            streamStats = stats,
+        )
     }
 
     fun selectAudioTrack(option: AudioTrackOption) {
@@ -405,6 +527,12 @@ class IptvPlayerManager(
         currentChannel = null
         isAutoReconnecting = false
         reconnectAttempt = 0
+        currentVideoFormat = null
+        currentAudioFormat = null
+        currentVideoSize = VideoSize.UNKNOWN
+        icyBitrateBps = -1
+        collectedStreamMetadata.clear()
+        synchronized(transferLock) { transferSamples.clear() }
         cancelTuningTimeout()
         cancelReconnect()
         player.stop()
@@ -431,15 +559,20 @@ class IptvPlayerManager(
         cancelTuningTimeout()
         cancelReconnect()
         player.removeListener(listener)
+        player.removeAnalyticsListener(analyticsListener)
         player.release()
+    }
+
+    private fun isHlsUrl(url: String): Boolean {
+        val uri = Uri.parse(url)
+        return Util.inferContentType(uri) == C.CONTENT_TYPE_HLS ||
+            url.contains("m3u8", ignoreCase = true)
     }
 
     private fun createMediaSource(channel: Channel): MediaSource {
         val uri = Uri.parse(channel.streamUrl)
         val mediaItem = MediaItem.fromUri(uri)
-        val isHls = Util.inferContentType(uri) == C.CONTENT_TYPE_HLS ||
-            channel.streamUrl.contains("m3u8", ignoreCase = true)
-        return if (isHls) {
+        return if (isHlsUrl(channel.streamUrl)) {
             hlsMediaSourceFactory.createMediaSource(mediaItem)
         } else {
             defaultMediaSourceFactory.createMediaSource(mediaItem)
@@ -465,6 +598,10 @@ class IptvPlayerManager(
         if (!channel.referrer.isNullOrBlank()) {
             headers["Referer"] = channel.referrer
         }
+        // Request ICY in-stream metadata for Shoutcast/Icecast MP3/AAC radio streams
+        if (!isHlsUrl(channel.streamUrl)) {
+            headers["Icy-MetaData"] = "1"
+        }
         okHttpDataSourceFactory.setDefaultRequestProperties(headers)
         okHttpDataSourceFactory.setUserAgent(
             channel.userAgent?.takeIf { it.isNotBlank() } ?: ContentLoader.DEFAULT_USER_AGENT
@@ -487,6 +624,544 @@ class IptvPlayerManager(
 
     private fun cancelReconnect() {
         mainHandler.removeCallbacks(reconnectRunnable)
+    }
+
+    private fun pruneOldTransferSamplesLocked(nowMs: Long) {
+        val cutoff = nowMs - TRANSFER_WINDOW_MS
+        while (transferSamples.isNotEmpty() && transferSamples.first().timestampMs < cutoff) {
+            transferSamples.removeFirst()
+        }
+    }
+
+    private fun computeTransferBytesPerSec(): Long {
+        val now = SystemClock.elapsedRealtime()
+        synchronized(transferLock) {
+            pruneOldTransferSamplesLocked(now)
+            if (transferSamples.isEmpty()) return 0L
+            val totalBytes = transferSamples.sumOf { it.bytes }
+            val oldest = transferSamples.first().timestampMs
+            val elapsedMs = (now - oldest).coerceAtLeast(1000L)
+            return (totalBytes * 1000L) / elapsedMs
+        }
+    }
+
+    private fun mergeMediaMetadata(mm: MediaMetadata) {
+        val current = _state.value.mediaMetadata
+        var rawTitle = mm.title?.toString()?.trim()?.takeIf { it.isNotEmpty() }
+        var rawArtist = (mm.artist ?: mm.albumArtist)?.toString()?.trim()?.takeIf { it.isNotEmpty() }
+        val rawAlbum = mm.albumTitle?.toString()?.trim()?.takeIf { it.isNotEmpty() }
+        val rawStation = mm.station?.toString()?.trim()?.takeIf { it.isNotEmpty() }
+
+        // Split common ICY "Artist - Song Title" format if artist wasn't provided separately
+        if (rawArtist == null && rawTitle != null && rawTitle.contains(" - ")) {
+            val parts = rawTitle.split(" - ", limit = 2)
+            if (parts.size == 2 && parts[0].isNotBlank() && parts[1].isNotBlank()) {
+                rawArtist = parts[0].trim()
+                rawTitle = parts[1].trim()
+            }
+        }
+
+        val updated = current.copy(
+            title = rawTitle ?: current.title,
+            artist = rawArtist ?: current.artist,
+            album = rawAlbum ?: current.album,
+            station = rawStation ?: current.station,
+        )
+
+        recordMetadataIfPresent("Title", mm.title?.toString())
+        recordMetadataIfPresent("Display Title", mm.displayTitle?.toString())
+        recordMetadataIfPresent("Subtitle", mm.subtitle?.toString())
+        recordMetadataIfPresent("Artist", mm.artist?.toString())
+        recordMetadataIfPresent("Album Artist", mm.albumArtist?.toString())
+        recordMetadataIfPresent("Album", mm.albumTitle?.toString())
+        recordMetadataIfPresent("Station", mm.station?.toString())
+        recordMetadataIfPresent("Genre", mm.genre?.toString())
+        recordMetadataIfPresent("Description", mm.description?.toString())
+        recordMetadataIfPresent("Composer", mm.composer?.toString())
+        recordMetadataIfPresent("Writer", mm.writer?.toString())
+        recordMetadataIfPresent("Conductor", mm.conductor?.toString())
+        mm.recordingYear?.let { recordMetadataIfPresent("Year", it.toString()) }
+        mm.trackNumber?.let { recordMetadataIfPresent("Track #", it.toString()) }
+        mm.discNumber?.let { recordMetadataIfPresent("Disc #", it.toString()) }
+
+        if (updated != current) {
+            _state.value = _state.value.copy(mediaMetadata = updated)
+        }
+        refreshStatsSnapshot()
+    }
+
+    private fun extractStreamMetadataEntries(metadata: Metadata) {
+        val current = _state.value.mediaMetadata
+        var title = current.title
+        var artist = current.artist
+        var album = current.album
+        var station = current.station
+
+        for (i in 0 until metadata.length()) {
+            when (val entry = metadata.get(i)) {
+                is IcyHeaders -> {
+                    if (entry.bitrate > 0) {
+                        icyBitrateBps = entry.bitrate
+                        recordMetadataIfPresent("ICY Bitrate", "${entry.bitrate / 1000} kbps")
+                    }
+                    entry.name?.trim()?.takeIf { it.isNotEmpty() }?.let {
+                        station = it
+                        recordMetadataIfPresent("ICY Station", it)
+                    }
+                    recordMetadataIfPresent("ICY Genre", entry.genre)
+                    recordMetadataIfPresent("ICY URL", entry.url)
+                    if (entry.metadataInterval > 0) {
+                        recordMetadataIfPresent("ICY Interval", "${entry.metadataInterval} B")
+                    }
+                }
+
+                is IcyInfo -> {
+                    val raw = entry.title?.trim()?.takeIf { it.isNotEmpty() }
+                    if (raw != null) {
+                        recordMetadataIfPresent("ICY StreamTitle", raw)
+                        if (raw.contains(" - ")) {
+                            val parts = raw.split(" - ", limit = 2)
+                            if (parts.size == 2 && parts[0].isNotBlank() && parts[1].isNotBlank()) {
+                                artist = parts[0].trim()
+                                title = parts[1].trim()
+                            } else {
+                                title = raw
+                            }
+                        } else {
+                            title = raw
+                        }
+                    }
+                    recordMetadataIfPresent("ICY StreamURL", entry.url)
+                }
+
+                is TextInformationFrame -> {
+                    val value = entry.values.joinToString(", ").trim().takeIf { it.isNotEmpty() }
+                    if (value != null) {
+                        val descPart = entry.description?.trim()?.takeIf { it.isNotEmpty() }?.let { " ($it)" }.orEmpty()
+                        recordMetadataIfPresent("ID3 ${entry.id}$descPart", value)
+                        when (entry.id.uppercase(Locale.US)) {
+                            "TIT2" -> title = value
+                            "TPE1", "TPE2" -> artist = value
+                            "TALB" -> album = value
+                        }
+                    }
+                }
+
+                is PrivFrame -> {
+                    val preview = decodePrintablePreview(entry.privateData)
+                    recordMetadataIfPresent("ID3 PRIV (${entry.owner})", preview)
+                }
+
+                is UrlLinkFrame -> {
+                    val descPart = entry.description?.trim()?.takeIf { it.isNotEmpty() }?.let { " ($it)" }.orEmpty()
+                    recordMetadataIfPresent("ID3 ${entry.id}$descPart", entry.url)
+                }
+
+                is CommentFrame -> {
+                    val descPart = entry.description.trim().takeIf { it.isNotEmpty() }?.let { " ($it)" }.orEmpty()
+                    recordMetadataIfPresent("ID3 COMM$descPart", entry.text)
+                }
+
+                is VorbisComment -> {
+                    val value = entry.value.trim().takeIf { it.isNotEmpty() }
+                    if (value != null) {
+                        recordMetadataIfPresent("Vorbis ${entry.key}", value)
+                        when (entry.key.uppercase(Locale.US)) {
+                            "TITLE" -> title = value
+                            "ARTIST", "ALBUMARTIST" -> artist = value
+                            "ALBUM" -> album = value
+                        }
+                    }
+                }
+
+                is MdtaMetadataEntry -> {
+                    val value = if (entry.typeIndicator == MdtaMetadataEntry.TYPE_INDICATOR_STRING) {
+                        String(entry.value, Charsets.UTF_8).trim()
+                    } else {
+                        decodePrintablePreview(entry.value)
+                    }
+                    recordMetadataIfPresent("MP4 ${entry.key}", value)
+                }
+
+                is EventMessage -> {
+                    val detail = buildString {
+                        if (entry.value.isNotBlank()) append(entry.value)
+                        if (entry.messageData.isNotEmpty()) {
+                            if (isNotEmpty()) append(" • ")
+                            append(decodePrintablePreview(entry.messageData))
+                        }
+                    }
+                    recordMetadataIfPresent("EMSG (${entry.schemeIdUri})", detail.ifBlank { "id=${entry.id}" })
+                }
+
+                is SpliceCommand -> {
+                    recordMetadataIfPresent("SCTE-35", entry.toString())
+                }
+
+                else -> {
+                    val label = entry.javaClass.simpleName.ifBlank { "Metadata" }
+                    recordMetadataIfPresent(label, entry.toString())
+                }
+            }
+        }
+
+        val updated = MediaTrackMetadata(
+            title = title,
+            artist = artist,
+            album = album,
+            station = station,
+        )
+        if (updated != current) {
+            _state.value = _state.value.copy(mediaMetadata = updated)
+        }
+        refreshStatsSnapshot()
+    }
+
+    private fun recordMetadataIfPresent(key: String, rawValue: String?) {
+        val value = rawValue?.trim()?.takeIf { it.isNotEmpty() } ?: return
+        if (collectedStreamMetadata.size >= 60 && !collectedStreamMetadata.containsKey(key)) return
+        collectedStreamMetadata[key] = value
+    }
+
+    private fun decodePrintablePreview(bytes: ByteArray): String {
+        if (bytes.isEmpty()) return "0 bytes"
+        val asText = String(bytes, Charsets.UTF_8).trim()
+        val printableCount = asText.count { !it.isISOControl() || it == '\n' || it == '\t' }
+        return if (asText.isNotEmpty() && printableCount >= (asText.length * 0.85)) {
+            asText.take(140)
+        } else {
+            val hex = bytes.take(12).joinToString(" ") { "%02X".format(it) }
+            "${bytes.size} bytes ($hex${if (bytes.size > 12) "…" else ""})"
+        }
+    }
+
+    private fun detectAudioOnly(tracks: Tracks): Boolean {
+        var hasVideo = false
+        var hasAudio = false
+        for (group in tracks.groups) {
+            when (group.type) {
+                C.TRACK_TYPE_VIDEO -> if (group.length > 0) hasVideo = true
+                C.TRACK_TYPE_AUDIO -> if (group.length > 0) hasAudio = true
+            }
+        }
+        val activeVideo = player.videoFormat ?: currentVideoFormat
+        if (activeVideo != null || (currentVideoSize.width > 0 && currentVideoSize.height > 0)) {
+            hasVideo = true
+        }
+        return hasAudio && !hasVideo
+    }
+
+    private fun buildStreamStats(tracks: Tracks): StreamStats {
+        val ch = currentChannel
+        val url = ch?.streamUrl.orEmpty()
+        val videoFormat = player.videoFormat ?: currentVideoFormat
+            ?: findSelectedFormat(tracks, C.TRACK_TYPE_VIDEO)
+        val audioFormat = player.audioFormat ?: currentAudioFormat
+            ?: findSelectedFormat(tracks, C.TRACK_TYPE_AUDIO)
+
+        val isAudioOnly = detectAudioOnly(tracks)
+
+        val width = when {
+            videoFormat != null && videoFormat.width > 0 -> videoFormat.width
+            currentVideoSize.width > 0 -> currentVideoSize.width
+            else -> 0
+        }
+        val height = when {
+            videoFormat != null && videoFormat.height > 0 -> videoFormat.height
+            currentVideoSize.height > 0 -> currentVideoSize.height
+            else -> 0
+        }
+        val fps = videoFormat?.frameRate?.takeIf { it > 0f } ?: 0f
+
+        val qualityTier = when {
+            isAudioOnly -> strings.statsAudioOnlyValue
+            height >= 2160 -> "HD (4K UHD)"
+            height >= 720 -> "HD"
+            height >= 480 -> "SD"
+            height > 0 -> "LQ"
+            else -> strings.statsUnavailable
+        }
+
+        val resolutionStr = if (width > 0 && height > 0) {
+            if (fps > 0f) "${width}x${height} @ ${String.format(Locale.US, "%.2f", fps)} fps"
+            else "${width}x${height}"
+        } else {
+            ""
+        }
+
+        val container = formatContainerName(
+            videoFormat?.containerMimeType ?: audioFormat?.containerMimeType,
+            url,
+            audioFormat?.sampleMimeType,
+        )
+
+        val videoCodecStr = if (isAudioOnly) {
+            strings.statsAudioOnlyValue
+        } else {
+            formatCodecName(videoFormat?.sampleMimeType, videoFormat?.codecs) ?: strings.statsUnavailable
+        }
+
+        val audioCodecStr = formatCodecName(audioFormat?.sampleMimeType, audioFormat?.codecs)
+            ?: strings.statsUnavailable
+
+        val audioBitrate = when {
+            audioFormat != null && audioFormat.bitrate > 0 -> audioFormat.bitrate
+            audioFormat != null && audioFormat.averageBitrate > 0 -> audioFormat.averageBitrate
+            icyBitrateBps > 0 -> icyBitrateBps
+            else -> -1
+        }
+
+        val audioChannels = formatChannelLayout(audioFormat?.channelCount ?: Format.NO_VALUE)
+        val audioSampleRate = audioFormat?.sampleRate?.takeIf { it > 0 } ?: -1
+
+        val transferBytesPerSec = computeTransferBytesPerSec()
+        val realtimeBitrateBps = when {
+            transferBytesPerSec > 0L -> transferBytesPerSec * 8L
+            videoFormat != null && videoFormat.bitrate > 0 -> videoFormat.bitrate.toLong()
+            audioBitrate > 0 -> audioBitrate.toLong()
+            else -> 0L
+        }
+
+        val textDisabled = player.trackSelectionParameters.disabledTrackTypes.contains(C.TRACK_TYPE_TEXT)
+        val audioTrackStats = mutableListOf<AudioTrackStatsInfo>()
+        val subtitleTrackStats = mutableListOf<SubtitleTrackStatsInfo>()
+        val mergedMetadata = LinkedHashMap<String, String>()
+        mergedMetadata.putAll(collectedStreamMetadata)
+
+        var metadataTrackIndex = 0
+        tracks.groups.forEach { group ->
+            when (group.type) {
+                C.TRACK_TYPE_AUDIO -> {
+                    for (t in 0 until group.length) {
+                        if (!group.isTrackSupported(t, true)) continue
+                        val f = group.getTrackFormat(t)
+                        val langName = formatLanguageName(
+                            f.language,
+                            null,
+                            strings.statsUnavailable,
+                        )
+                        val trackName = f.label?.trim()?.takeIf { it.isNotEmpty() }
+                            ?: "${strings.audioTrackFallback} ${audioTrackStats.size + 1}"
+                        val codec = formatCodecName(f.sampleMimeType, f.codecs) ?: strings.statsUnavailable
+                        val langWithCode = if (!f.language.isNullOrBlank() && !f.language.equals("und", ignoreCase = true)) {
+                            "$langName (${f.language})"
+                        } else {
+                            langName
+                        }
+                        audioTrackStats.add(
+                            AudioTrackStatsInfo(
+                                name = trackName,
+                                codec = codec,
+                                language = langWithCode,
+                                channels = formatChannelLayout(f.channelCount),
+                                bitrateBps = f.bitrate.takeIf { it > 0 } ?: f.averageBitrate.takeIf { it > 0 } ?: -1,
+                                isSelected = group.isTrackSelected(t),
+                            )
+                        )
+                    }
+                }
+
+                C.TRACK_TYPE_TEXT -> {
+                    for (t in 0 until group.length) {
+                        if (!group.isTrackSupported(t, true)) continue
+                        val f = group.getTrackFormat(t)
+                        val fallbackLabel = buildSubtitleFallbackLabel(f, subtitleTrackStats.size + 1)
+                        val langName = formatLanguageName(f.language, f.label, fallbackLabel)
+                        val langWithCode = if (!f.language.isNullOrBlank() && !f.language.equals("und", ignoreCase = true)) {
+                            "$langName (${f.language})"
+                        } else {
+                            langName
+                        }
+                        subtitleTrackStats.add(
+                            SubtitleTrackStatsInfo(
+                                name = f.label?.trim()?.takeIf { it.isNotEmpty() } ?: fallbackLabel,
+                                language = langWithCode,
+                                format = formatSubtitleFormatName(f.sampleMimeType, f.codecs),
+                                charset = inferSubtitleCharset(f),
+                                isSelected = !textDisabled && group.isTrackSelected(t),
+                            )
+                        )
+                    }
+                }
+
+                C.TRACK_TYPE_METADATA -> {
+                    for (t in 0 until group.length) {
+                        metadataTrackIndex++
+                        val f = group.getTrackFormat(t)
+                        val mime = f.sampleMimeType ?: f.codecs ?: strings.statsUnavailable
+                        val key = "${strings.statsMetadataHeader} #$metadataTrackIndex"
+                        val detail = buildString {
+                            append(mime)
+                            f.id?.takeIf { it.isNotBlank() }?.let { append(" (id=$it)") }
+                        }
+                        if (!mergedMetadata.containsKey(key)) {
+                            mergedMetadata[key] = detail
+                        }
+                        appendFormatMetadataToMap(f.metadata, mergedMetadata)
+                    }
+                }
+
+                C.TRACK_TYPE_VIDEO -> {
+                    for (t in 0 until group.length) {
+                        if (group.isTrackSelected(t)) {
+                            appendFormatMetadataToMap(group.getTrackFormat(t).metadata, mergedMetadata)
+                        }
+                    }
+                }
+            }
+        }
+
+        val metadataEntryList = mergedMetadata.entries.map { (k, v) ->
+            MetadataEntryStats(key = k, value = v)
+        }
+
+        return StreamStats(
+            streamUrl = url,
+            container = container,
+            videoCodec = videoCodecStr,
+            videoResolution = resolutionStr,
+            videoQualityTier = qualityTier,
+            videoFrameRate = fps,
+            videoFormatBitrateBps = videoFormat?.bitrate?.takeIf { it > 0 }
+                ?: videoFormat?.averageBitrate?.takeIf { it > 0 }
+                ?: -1,
+            realtimeBitrateBps = realtimeBitrateBps,
+            transferSpeedBytesPerSec = transferBytesPerSec,
+            estimatedBandwidthBps = estimatedBandwidthBps,
+            audioCodec = audioCodecStr,
+            audioBitrateBps = audioBitrate,
+            audioChannels = audioChannels,
+            audioSampleRateHz = audioSampleRate,
+            audioTracks = audioTrackStats,
+            subtitleTracks = subtitleTrackStats,
+            metadataEntries = metadataEntryList,
+            isAudioOnly = isAudioOnly,
+        )
+    }
+
+    private fun appendFormatMetadataToMap(metadata: Metadata?, target: MutableMap<String, String>) {
+        if (metadata == null) return
+        for (i in 0 until metadata.length()) {
+            val entry = metadata.get(i)
+            val str = entry.toString().trim()
+            if (str.isBlank()) continue
+            val key = entry.javaClass.simpleName.ifBlank { "StreamTag" }
+            if (!target.containsKey(key) && target.size < 60) {
+                target[key] = str.take(180)
+            }
+        }
+    }
+
+    private fun findSelectedFormat(tracks: Tracks, trackType: Int): Format? {
+        for (group in tracks.groups) {
+            if (group.type == trackType) {
+                for (i in 0 until group.length) {
+                    if (group.isTrackSelected(i)) return group.getTrackFormat(i)
+                }
+                if (group.length > 0) return group.getTrackFormat(0)
+            }
+        }
+        return null
+    }
+
+    private fun formatContainerName(containerMime: String?, url: String, audioMime: String?): String {
+        val isHls = isHlsUrl(url)
+        return when {
+            isHls && containerMime == MimeTypes.VIDEO_MP2T -> "HLS (MPEG-TS)"
+            isHls && containerMime == MimeTypes.VIDEO_MP4 -> "HLS (fMP4)"
+            isHls -> "HLS (M3U8)"
+            containerMime == MimeTypes.VIDEO_MP2T -> "MPEG-TS"
+            containerMime == MimeTypes.VIDEO_MP4 || containerMime == MimeTypes.AUDIO_MP4 -> "MP4"
+            containerMime == MimeTypes.VIDEO_WEBM || containerMime == MimeTypes.AUDIO_WEBM -> "WebM / Matroska"
+            containerMime == MimeTypes.APPLICATION_MPD || url.contains(".mpd", ignoreCase = true) -> "MPEG-DASH"
+            containerMime == MimeTypes.AUDIO_OGG || audioMime == MimeTypes.AUDIO_VORBIS -> "OGG"
+            containerMime == MimeTypes.AUDIO_MPEG || audioMime == MimeTypes.AUDIO_MPEG -> "MP3 / Audio Stream"
+            audioMime == MimeTypes.AUDIO_AAC -> "AAC / ADTS"
+            audioMime == MimeTypes.AUDIO_FLAC -> "FLAC"
+            !containerMime.isNullOrBlank() -> containerMime
+            else -> strings.statsUnavailable
+        }
+    }
+
+    private fun formatCodecName(sampleMime: String?, codecs: String?): String? {
+        val friendly = when (sampleMime) {
+            MimeTypes.VIDEO_H264 -> "H.264 / AVC"
+            MimeTypes.VIDEO_H265 -> "H.265 / HEVC"
+            MimeTypes.VIDEO_VP9 -> "VP9"
+            MimeTypes.VIDEO_VP8 -> "VP8"
+            MimeTypes.VIDEO_AV1 -> "AV1"
+            MimeTypes.VIDEO_MPEG2 -> "MPEG-2"
+            MimeTypes.VIDEO_MP4V -> "MPEG-4"
+            MimeTypes.AUDIO_AAC -> "AAC"
+            MimeTypes.AUDIO_MPEG -> "MP3"
+            MimeTypes.AUDIO_AC3 -> "AC-3 (Dolby Digital)"
+            MimeTypes.AUDIO_E_AC3, MimeTypes.AUDIO_E_AC3_JOC -> "E-AC-3 (Dolby Digital+)"
+            MimeTypes.AUDIO_OPUS -> "Opus"
+            MimeTypes.AUDIO_VORBIS -> "Vorbis"
+            MimeTypes.AUDIO_FLAC -> "FLAC"
+            MimeTypes.AUDIO_DTS, MimeTypes.AUDIO_DTS_HD -> "DTS"
+            else -> sampleMime?.substringAfter("/")?.uppercase(Locale.US)
+        }
+        val cleanCodec = codecs?.trim()?.takeIf { it.isNotEmpty() }
+        return when {
+            friendly != null && cleanCodec != null && !friendly.equals(cleanCodec, ignoreCase = true) ->
+                "$friendly ($cleanCodec)"
+            friendly != null -> friendly
+            cleanCodec != null -> cleanCodec
+            else -> null
+        }
+    }
+
+    private fun formatSubtitleFormatName(sampleMime: String?, codecs: String?): String {
+        val raw = if (sampleMime == MimeTypes.APPLICATION_MEDIA3_CUES && !codecs.isNullOrBlank()) {
+            codecs.substringBefore(" ")
+        } else {
+            sampleMime
+        }
+        return when (raw) {
+            MimeTypes.APPLICATION_CEA608, MimeTypes.APPLICATION_MP4CEA608 -> "CEA-608"
+            MimeTypes.APPLICATION_CEA708 -> "CEA-708"
+            MimeTypes.TEXT_VTT -> "WebVTT"
+            MimeTypes.APPLICATION_SUBRIP -> "SubRip (SRT)"
+            MimeTypes.APPLICATION_TTML -> "TTML"
+            MimeTypes.TEXT_SSA -> "SSA / ASS"
+            MimeTypes.APPLICATION_DVBSUBS -> "DVB Subtitles"
+            MimeTypes.APPLICATION_PGS -> "PGS"
+            else -> raw?.substringAfter("/")?.uppercase(Locale.US) ?: "Subtitle"
+        }
+    }
+
+    private fun inferSubtitleCharset(format: Format): String {
+        val raw = if (format.sampleMimeType == MimeTypes.APPLICATION_MEDIA3_CUES && !format.codecs.isNullOrBlank()) {
+            format.codecs!!.substringBefore(" ")
+        } else {
+            format.sampleMimeType
+        }
+        return when (raw) {
+            MimeTypes.TEXT_VTT,
+            MimeTypes.APPLICATION_TTML,
+            MimeTypes.APPLICATION_SUBRIP,
+            MimeTypes.TEXT_SSA,
+            MimeTypes.APPLICATION_TX3G,
+            -> "UTF-8"
+            MimeTypes.APPLICATION_CEA608,
+            MimeTypes.APPLICATION_MP4CEA608,
+            -> "CEA-608 (US-ASCII / Latin)"
+            MimeTypes.APPLICATION_CEA708 -> "CEA-708 (ISO-8859-1 / UTF-8)"
+            MimeTypes.APPLICATION_DVBSUBS,
+            MimeTypes.APPLICATION_PGS,
+            MimeTypes.APPLICATION_VOBSUB,
+            -> "Bitmap"
+            else -> "UTF-8"
+        }
+    }
+
+    private fun formatChannelLayout(channelCount: Int): String = when (channelCount) {
+        8 -> "7.1"
+        6 -> "5.1"
+        2 -> strings.stereoSuffix.trim().removeSurrounding("(", ")")
+        1 -> strings.monoSuffix.trim().removeSurrounding("(", ")")
+        else -> if (channelCount > 0) "${channelCount}ch" else ""
     }
 
     private fun buildReadableErrorReason(error: PlaybackException): String {
@@ -604,11 +1279,16 @@ class IptvPlayerManager(
             isOff = true,
         )
 
+        val audioOnly = detectAudioOnly(tracks)
+        val stats = buildStreamStats(tracks)
+
         _state.value = _state.value.copy(
             audioTracks = audioList,
             subtitleTracks = listOf(offOption) + subtitleList,
             currentAudioLanguageLabel = selectedAudioLabel ?: strings.defaultAudioLabel,
             subtitlesEnabled = !textDisabled && anySubtitleSelected,
+            isAudioOnly = audioOnly,
+            streamStats = stats,
         )
     }
 
@@ -650,5 +1330,6 @@ class IptvPlayerManager(
     companion object {
         private const val TUNING_TIMEOUT_MS = 15_000L
         private const val RECONNECT_INTERVAL_MS = 5_000L
+        private const val TRANSFER_WINDOW_MS = 3_000L
     }
 }

@@ -1,0 +1,383 @@
+package com.retrotv.directiptv.ui.components
+
+import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.retrotv.directiptv.i18n.LocalAppStrings
+import com.retrotv.directiptv.model.Channel
+import com.retrotv.directiptv.model.StreamStats
+import com.retrotv.directiptv.ui.theme.RetroColors
+import com.retrotv.directiptv.ui.theme.directvRaisedBevel
+import com.retrotv.directiptv.ui.theme.directvSunkenBevel
+import java.util.Locale
+
+/**
+ * Late-1990s DIRECTV beveled technical Stream Statistics popup,
+ * triggered by holding the "More Info" icon for > 3 seconds.
+ */
+@Composable
+fun StreamStatsDialog(
+    channel: Channel,
+    stats: StreamStats,
+    scrollState: ScrollState,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val strings = LocalAppStrings.current
+    val hasMultipleAudio = stats.audioTracks.size > 1
+    val hasSubtitles = stats.subtitleTracks.isNotEmpty()
+
+    val realtimeBitrateFormatted = buildString {
+        append(formatBitrate(stats.realtimeBitrateBps, strings.statsUnavailable))
+        if (stats.videoFormatBitrateBps > 0) {
+            append("  (Stream: ${formatBitrate(stats.videoFormatBitrateBps.toLong(), strings.statsUnavailable)})")
+        }
+    }
+
+    val transferSpeedFormatted = buildString {
+        append(formatTransferSpeed(stats.transferSpeedBytesPerSec, strings.statsUnavailable))
+        if (stats.estimatedBandwidthBps > 0L) {
+            append("  •  Est: ${formatBitrate(stats.estimatedBandwidthBps, strings.statsUnavailable)}")
+        }
+    }
+
+    val audioBitrateFormatted = buildString {
+        append(formatBitrate(stats.audioBitrateBps.toLong(), strings.statsUnavailable))
+        if (stats.audioChannels.isNotBlank()) append("  •  ${stats.audioChannels}")
+        if (stats.audioSampleRateHz > 0) {
+            val khz = stats.audioSampleRateHz / 1000.0
+            append("  •  ${String.format(Locale.US, "%.1f kHz", khz)}")
+        }
+    }
+
+    val qualityValue = if (stats.videoResolution.isNotBlank()) {
+        "${stats.videoQualityTier}  (${stats.videoResolution})"
+    } else {
+        stats.videoQualityTier.ifBlank { strings.statsUnavailable }
+    }
+
+    Column(
+        modifier = modifier
+            .widthIn(min = 600.dp, max = 820.dp)
+            .background(RetroColors.PanelGrey)
+            .directvRaisedBevel(thickness = 3.dp)
+            .padding(4.dp),
+    ) {
+        // Navy Title Bar
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(RetroColors.DirectvNavy)
+                .padding(horizontal = 16.dp, vertical = 10.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.weight(1f),
+            ) {
+                Text(
+                    text = "${strings.statsDialogTitle} — ${strings.channelPrefix} ${channel.number} ${channel.name}",
+                    color = RetroColors.TextWhite,
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Text(
+                text = strings.backCloseShort,
+                color = RetroColors.FocusGoldBright,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.clickable { onDismiss() },
+            )
+        }
+
+        // Scrollable Stats Body
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(max = 460.dp)
+                .padding(12.dp)
+                .background(Color(0xFF6B737E))
+                .directvSunkenBevel(thickness = 2.dp)
+                .verticalScroll(scrollState)
+                .padding(10.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            StatsKeyValueRow(
+                label = strings.statsUrlLabel,
+                value = stats.streamUrl.ifBlank { channel.streamUrl },
+                maxLines = 2,
+            )
+            StatsKeyValueRow(
+                label = strings.statsQualityLabel,
+                value = qualityValue,
+                highlightBadge = stats.videoQualityTier.takeIf { it.startsWith("HD") || it == "SD" || it == "LQ" },
+            )
+            StatsKeyValueRow(
+                label = strings.statsVideoCodecLabel,
+                value = stats.videoCodec.ifBlank { strings.statsUnavailable },
+            )
+            StatsKeyValueRow(
+                label = strings.statsContainerLabel,
+                value = stats.container.ifBlank { strings.statsUnavailable },
+            )
+            StatsKeyValueRow(
+                label = strings.statsRealtimeBitrateLabel,
+                value = realtimeBitrateFormatted,
+            )
+            StatsKeyValueRow(
+                label = strings.statsTransferSpeedLabel,
+                value = transferSpeedFormatted,
+            )
+            StatsKeyValueRow(
+                label = strings.statsAudioCodecLabel,
+                value = stats.audioCodec.ifBlank { strings.statsUnavailable },
+            )
+            StatsKeyValueRow(
+                label = strings.statsAudioBitrateLabel,
+                value = audioBitrateFormatted,
+            )
+            StatsKeyValueRow(
+                label = strings.statsMultipleAudioLabel,
+                value = if (hasMultipleAudio) {
+                    "${strings.statsYes} (${stats.audioTracks.size})"
+                } else {
+                    "${strings.statsNo} (${stats.audioTracks.size})"
+                },
+            )
+
+            // Audio Tracks List
+            if (stats.audioTracks.isNotEmpty()) {
+                StatsSubHeader(text = "${strings.statsAudioTracksHeader} (${stats.audioTracks.size})")
+                stats.audioTracks.forEachIndexed { idx, track ->
+                    val bitrateStr = if (track.bitrateBps > 0) " • ${formatBitrate(track.bitrateBps.toLong(), "")}" else ""
+                    val chStr = if (track.channels.isNotBlank()) " • ${track.channels}" else ""
+                    StatsListItemRow(
+                        text = "${idx + 1}. ${track.name}  |  ${track.codec}$chStr$bitrateStr  |  ${track.language}",
+                        isActive = track.isSelected,
+                        activeBadge = strings.activeBadge,
+                    )
+                }
+            }
+
+            StatsKeyValueRow(
+                label = strings.statsHasSubtitlesLabel,
+                value = if (hasSubtitles) {
+                    "${strings.statsYes} (${stats.subtitleTracks.size})"
+                } else {
+                    strings.statsNo
+                },
+            )
+
+            // Subtitle Tracks List (Language + Format + Charset)
+            if (hasSubtitles) {
+                StatsSubHeader(text = "${strings.statsSubtitleTracksHeader} (${stats.subtitleTracks.size})")
+                stats.subtitleTracks.forEachIndexed { idx, sub ->
+                    StatsListItemRow(
+                        text = "${idx + 1}. ${sub.language}  |  ${sub.format}  |  ${strings.statsCharsetLabel}: ${sub.charset}",
+                        isActive = sub.isSelected,
+                        activeBadge = strings.activeBadge,
+                    )
+                }
+            }
+
+            // Stream Metadata Group (all metadata found in stream, excluding audio & subtitle tracks)
+            StatsSubHeader(
+                text = if (stats.metadataEntries.isNotEmpty()) {
+                    "${strings.statsMetadataHeader} (${stats.metadataEntries.size})"
+                } else {
+                    strings.statsMetadataHeader
+                }
+            )
+            if (stats.metadataEntries.isEmpty()) {
+                StatsListItemRow(
+                    text = strings.statsNoMetadataFound,
+                    isActive = false,
+                    activeBadge = "",
+                )
+            } else {
+                stats.metadataEntries.forEach { entry ->
+                    StatsKeyValueRow(
+                        label = entry.key,
+                        value = entry.value,
+                        maxLines = 2,
+                    )
+                }
+            }
+        }
+
+        // Bottom Hint Strip
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = strings.statsDialogHint,
+                color = RetroColors.TextDark,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Bold,
+            )
+            Text(
+                text = "INTERNET TV 2.0",
+                color = RetroColors.DirectvNavyDark,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.ExtraBold,
+            )
+        }
+    }
+}
+
+@Composable
+private fun StatsKeyValueRow(
+    label: String,
+    value: String,
+    highlightBadge: String? = null,
+    maxLines: Int = 1,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(Color(0xFFB3BBC6))
+            .directvRaisedBevel(thickness = 1.dp)
+            .padding(horizontal = 10.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = "$label:",
+            color = RetroColors.DirectvNavyDark,
+            fontSize = 14.sp,
+            fontWeight = FontWeight.ExtraBold,
+            modifier = Modifier.width(215.dp),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Spacer(modifier = Modifier.width(8.dp))
+        if (highlightBadge != null) {
+            val badgeBg = when {
+                highlightBadge.startsWith("HD") -> Color(0xFF1F6A3B)
+                highlightBadge == "SD" -> RetroColors.DirectvNavy
+                else -> Color(0xFF8C5319)
+            }
+            Box(
+                modifier = Modifier
+                    .background(badgeBg)
+                    .padding(horizontal = 6.dp, vertical = 1.dp),
+            ) {
+                Text(
+                    text = highlightBadge,
+                    color = RetroColors.FocusGoldBright,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                )
+            }
+            Spacer(modifier = Modifier.width(8.dp))
+        }
+        Text(
+            text = value,
+            color = RetroColors.TextBlack,
+            fontSize = 14.sp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = maxLines,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+    }
+}
+
+@Composable
+private fun StatsSubHeader(text: String) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(RetroColors.DirectvNavy)
+            .padding(horizontal = 10.dp, vertical = 4.dp),
+    ) {
+        Text(
+            text = text,
+            color = RetroColors.FocusGoldBright,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.ExtraBold,
+        )
+    }
+}
+
+@Composable
+private fun StatsListItemRow(
+    text: String,
+    isActive: Boolean,
+    activeBadge: String,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(if (isActive) RetroColors.EpgCellBlue else Color(0xFF9EA7B3))
+            .directvRaisedBevel(thickness = 1.dp)
+            .padding(horizontal = 10.dp, vertical = 5.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = text,
+            color = if (isActive) RetroColors.TextWhite else RetroColors.TextBlack,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        if (isActive) {
+            Spacer(modifier = Modifier.width(8.dp))
+            Text(
+                text = activeBadge,
+                color = RetroColors.FocusGoldBright,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.ExtraBold,
+            )
+        }
+    }
+}
+
+private fun formatBitrate(bps: Long, fallback: String): String {
+    if (bps <= 0L) return fallback
+    return when {
+        bps >= 1_000_000L -> String.format(Locale.US, "%.2f Mbps", bps / 1_000_000.0)
+        else -> "${bps / 1_000L} kbps"
+    }
+}
+
+private fun formatTransferSpeed(bytesPerSec: Long, fallback: String): String {
+    if (bytesPerSec <= 0L) return fallback
+    return when {
+        bytesPerSec >= 1_048_576L -> String.format(Locale.US, "%.2f MB/s", bytesPerSec / 1_048_576.0)
+        bytesPerSec >= 1_024L -> String.format(Locale.US, "%.1f KB/s", bytesPerSec / 1_024.0)
+        else -> "$bytesPerSec B/s"
+    }
+}

@@ -27,6 +27,7 @@ import com.retrotv.directiptv.ui.theme.directvSunkenBevel
 
 enum class BannerActionIcon {
     INFO,
+    STATS,
     AUDIO,
     SUBTITLE,
     EPG,
@@ -34,6 +35,7 @@ enum class BannerActionIcon {
 
     fun localizedLabel(strings: AppStrings): String = when (this) {
         INFO -> strings.iconInfo
+        STATS -> strings.iconStats
         AUDIO -> strings.iconAudio
         SUBTITLE -> strings.iconSubtitle
         EPG -> strings.iconEpg
@@ -87,6 +89,7 @@ fun DirectvIconButtonTile(
     ) {
         when (icon) {
             BannerActionIcon.INFO -> RetroInfoIcon(Modifier.size(34.dp, 30.dp))
+            BannerActionIcon.STATS -> RetroStatsMeterIcon(Modifier.size(34.dp, 30.dp))
             BannerActionIcon.AUDIO -> RetroAudioIcon(Modifier.size(34.dp, 30.dp))
             BannerActionIcon.SUBTITLE -> RetroSubtitleCubeIcon(Modifier.size(34.dp, 30.dp))
             BannerActionIcon.EPG -> RetroEpgGridIcon(Modifier.size(34.dp, 30.dp))
@@ -125,7 +128,52 @@ private fun RetroInfoIcon(modifier: Modifier = Modifier) {
 }
 
 /**
- * Icon 2: Classic DIRECTV speaker & sound waves icon (audio language selector).
+ * Icon 2: Retro late-90s DIRECTV signal & bitrate statistics meter icon.
+ */
+@Composable
+private fun RetroStatsMeterIcon(modifier: Modifier = Modifier) {
+    Canvas(modifier = modifier) {
+        val w = size.width
+        val h = size.height
+        // Dark CRT monitor frame
+        drawRect(Color(0xFF0E1D1B), Offset(1f, 1f), Size(w - 2f, h - 2f))
+        // Subtle green gridlines
+        drawLine(Color(0xFF1F423B), Offset(2f, h * 0.35f), Offset(w - 2f, h * 0.35f), strokeWidth = 1f)
+        drawLine(Color(0xFF1F423B), Offset(2f, h * 0.65f), Offset(w - 2f, h * 0.65f), strokeWidth = 1f)
+
+        // 4 ascending retro telemetry bars
+        val barW = w * 0.14f
+        val gap = w * 0.06f
+        val startX = w * 0.12f
+        val heights = listOf(0.32f, 0.56f, 0.44f, 0.78f)
+        val colors = listOf(
+            Color(0xFF39B56B),
+            Color(0xFF4CC97E),
+            Color(0xFF4FA8E8),
+            Color(0xFFFBE168),
+        )
+        heights.forEachIndexed { idx, frac ->
+            val bh = (h - 6f) * frac
+            val x = startX + idx * (barW + gap)
+            drawRect(
+                color = colors[idx],
+                topLeft = Offset(x, h - 3f - bh),
+                size = Size(barW, bh),
+            )
+        }
+        // Crisp bright signal trend line on top
+        val linePath = Path().apply {
+            moveTo(w * 0.12f, h * 0.56f)
+            lineTo(w * 0.38f, h * 0.34f)
+            lineTo(w * 0.60f, h * 0.46f)
+            lineTo(w * 0.86f, h * 0.18f)
+        }
+        drawPath(linePath, Color(0xFFEAF7FF), style = Stroke(width = 1.8f, cap = StrokeCap.Round))
+    }
+}
+
+/**
+ * Icon 3: Classic DIRECTV speaker & sound waves icon (audio language selector).
  */
 @Composable
 private fun RetroAudioIcon(modifier: Modifier = Modifier) {
