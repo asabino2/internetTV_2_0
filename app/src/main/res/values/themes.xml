@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.RetroTV" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@android:color/black</item>
+        <item name="android:colorPrimary">#284A78</item>
+        <item name="android:colorPrimaryDark">#162942</item>
+        <item name="android:colorAccent">#EBC944</item>
+        <item name="android:windowFullscreen">true</item>
+    </style>
+</resources>
