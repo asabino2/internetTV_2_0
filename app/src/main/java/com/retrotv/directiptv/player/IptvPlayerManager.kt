@@ -46,6 +46,8 @@ enum class PlaybackStatus {
 data class PlayerStateSnapshot(
     val status: PlaybackStatus = PlaybackStatus.IDLE,
     val errorMessage: String? = null,
+    val isReconnecting: Boolean = false,
+    val reconnectAttempt: Int = 0,
     val audioTracks: List<AudioTrackOption> = emptyList(),
     val subtitleTracks: List<SubtitleTrackOption> = listOf(
         SubtitleTrackOption(
@@ -68,17 +70,37 @@ class IptvPlayerManager(
     initialStrings: AppStrings = AppStringsProvider.forLanguage(AppLanguage.fromDeviceLocale()),
 ) {
     private var strings: AppStrings = initialStrings
-    private var hasActiveChannel: Boolean = false
+    private var currentChannel: Channel? = null
+    private var isAutoReconnecting: Boolean = false
+    private var reconnectAttempt: Int = 0
 
     private val mainHandler = Handler(Looper.getMainLooper())
+
     private val tuningTimeoutRunnable = Runnable {
-        if (hasActiveChannel && _state.value.status == PlaybackStatus.BUFFERING) {
+        val activeChannel = currentChannel ?: return@Runnable
+        val currentStatus = _state.value.status
+        if (currentStatus == PlaybackStatus.BUFFERING || (currentStatus == PlaybackStatus.ERROR && isAutoReconnecting)) {
             player.stop()
-            _state.value = _state.value.copy(
-                status = PlaybackStatus.ERROR,
-                errorMessage = strings.signalTimeoutReason,
-            )
+            enterNoSignalState(strings.signalTimeoutReason, activeChannel)
         }
+    }
+
+    private val reconnectRunnable = Runnable {
+        val ch = currentChannel ?: return@Runnable
+        if (!isAutoReconnecting) return@Runnable
+
+        reconnectAttempt++
+        _state.value = _state.value.copy(
+            status = PlaybackStatus.ERROR,
+            isReconnecting = true,
+            reconnectAttempt = reconnectAttempt,
+        )
+
+        applyChannelHeaders(ch)
+        scheduleTuningTimeout()
+        player.setMediaItem(MediaItem.fromUri(ch.streamUrl))
+        player.prepare()
+        player.playWhenReady = true
     }
 
     private val _state = MutableStateFlow(
@@ -128,31 +150,41 @@ class IptvPlayerManager(
             when (playbackState) {
                 Player.STATE_BUFFERING -> {
                     scheduleTuningTimeout()
-                    _state.value = _state.value.copy(
-                        status = PlaybackStatus.BUFFERING,
-                        errorMessage = null,
-                    )
+                    // Keep the SEM SINAL alert steadily visible during background auto-reconnect checks
+                    if (!isAutoReconnecting) {
+                        _state.value = _state.value.copy(
+                            status = PlaybackStatus.BUFFERING,
+                            errorMessage = null,
+                            isReconnecting = false,
+                        )
+                    }
                 }
 
                 Player.STATE_READY -> {
+                    // Signal recovered (or initial tune succeeded) — dismiss any SEM SINAL overlay
                     cancelTuningTimeout()
+                    cancelReconnect()
+                    isAutoReconnecting = false
+                    reconnectAttempt = 0
                     _state.value = _state.value.copy(
                         status = PlaybackStatus.PLAYING,
                         errorMessage = null,
+                        isReconnecting = false,
+                        reconnectAttempt = 0,
                     )
                 }
 
                 Player.STATE_ENDED -> {
                     cancelTuningTimeout()
-                    if (hasActiveChannel) {
-                        _state.value = _state.value.copy(
-                            status = PlaybackStatus.ERROR,
-                            errorMessage = strings.signalStreamEndedReason,
-                        )
+                    val activeChannel = currentChannel
+                    if (activeChannel != null) {
+                        enterNoSignalState(strings.signalStreamEndedReason, activeChannel)
                     } else {
                         _state.value = _state.value.copy(
                             status = PlaybackStatus.IDLE,
                             errorMessage = null,
+                            isReconnecting = false,
+                            reconnectAttempt = 0,
                         )
                     }
                 }
@@ -168,10 +200,17 @@ class IptvPlayerManager(
 
         override fun onPlayerError(error: PlaybackException) {
             cancelTuningTimeout()
-            _state.value = _state.value.copy(
-                status = PlaybackStatus.ERROR,
-                errorMessage = buildReadableErrorReason(error),
-            )
+            val activeChannel = currentChannel
+            val reason = buildReadableErrorReason(error)
+            if (activeChannel != null) {
+                enterNoSignalState(reason, activeChannel)
+            } else {
+                _state.value = _state.value.copy(
+                    status = PlaybackStatus.ERROR,
+                    errorMessage = reason,
+                    isReconnecting = false,
+                )
+            }
         }
 
         override fun onTracksChanged(tracks: Tracks) {
@@ -193,21 +232,19 @@ class IptvPlayerManager(
     }
 
     fun playChannel(channel: Channel) {
-        hasActiveChannel = true
+        currentChannel = channel
+        isAutoReconnecting = false
+        reconnectAttempt = 0
         cancelTuningTimeout()
+        cancelReconnect()
 
-        val headers = mutableMapOf<String, String>()
-        if (!channel.referrer.isNullOrBlank()) {
-            headers["Referer"] = channel.referrer
-        }
-        okHttpDataSourceFactory.setDefaultRequestProperties(headers)
-        okHttpDataSourceFactory.setUserAgent(
-            channel.userAgent?.takeIf { it.isNotBlank() } ?: ContentLoader.DEFAULT_USER_AGENT
-        )
+        applyChannelHeaders(channel)
 
         _state.value = _state.value.copy(
             status = PlaybackStatus.BUFFERING,
             errorMessage = null,
+            isReconnecting = false,
+            reconnectAttempt = 0,
         )
         scheduleTuningTimeout()
 
@@ -253,8 +290,11 @@ class IptvPlayerManager(
     }
 
     fun stop() {
-        hasActiveChannel = false
+        currentChannel = null
+        isAutoReconnecting = false
+        reconnectAttempt = 0
         cancelTuningTimeout()
+        cancelReconnect()
         player.stop()
         player.clearMediaItems()
         _state.value = PlayerStateSnapshot(
@@ -273,10 +313,38 @@ class IptvPlayerManager(
     }
 
     fun release() {
-        hasActiveChannel = false
+        currentChannel = null
+        isAutoReconnecting = false
+        reconnectAttempt = 0
         cancelTuningTimeout()
+        cancelReconnect()
         player.removeListener(listener)
         player.release()
+    }
+
+    private fun enterNoSignalState(reason: String, channel: Channel) {
+        // Ignore stale callbacks if the user already tuned to another channel
+        if (currentChannel?.id != channel.id || currentChannel?.streamUrl != channel.streamUrl) return
+
+        isAutoReconnecting = true
+        _state.value = _state.value.copy(
+            status = PlaybackStatus.ERROR,
+            errorMessage = reason,
+            isReconnecting = true,
+            reconnectAttempt = reconnectAttempt,
+        )
+        scheduleReconnect()
+    }
+
+    private fun applyChannelHeaders(channel: Channel) {
+        val headers = mutableMapOf<String, String>()
+        if (!channel.referrer.isNullOrBlank()) {
+            headers["Referer"] = channel.referrer
+        }
+        okHttpDataSourceFactory.setDefaultRequestProperties(headers)
+        okHttpDataSourceFactory.setUserAgent(
+            channel.userAgent?.takeIf { it.isNotBlank() } ?: ContentLoader.DEFAULT_USER_AGENT
+        )
     }
 
     private fun scheduleTuningTimeout() {
@@ -286,6 +354,15 @@ class IptvPlayerManager(
 
     private fun cancelTuningTimeout() {
         mainHandler.removeCallbacks(tuningTimeoutRunnable)
+    }
+
+    private fun scheduleReconnect() {
+        cancelReconnect()
+        mainHandler.postDelayed(reconnectRunnable, RECONNECT_INTERVAL_MS)
+    }
+
+    private fun cancelReconnect() {
+        mainHandler.removeCallbacks(reconnectRunnable)
     }
 
     private fun buildReadableErrorReason(error: PlaybackException): String {
@@ -431,5 +508,6 @@ class IptvPlayerManager(
 
     companion object {
         private const val TUNING_TIMEOUT_MS = 15_000L
+        private const val RECONNECT_INTERVAL_MS = 5_000L
     }
 }

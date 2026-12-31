@@ -117,6 +117,9 @@ fun MainScreen(
                             title = strings.formatTuningTitle(currentChannel.number),
                             statusHeading = strings.noSignalHeading,
                             message = state.playerState.errorMessage ?: strings.playbackFailedMsg,
+                            reconnectingNote = if (state.playerState.isReconnecting) {
+                                strings.signalReconnectingNote
+                            } else null,
                             hint = strings.signalBoxHint,
                             isError = true,
                             modifier = Modifier.align(Alignment.Center),
@@ -283,6 +286,7 @@ private fun RetroSignalStatusBox(
     message: String,
     hint: String,
     statusHeading: String? = null,
+    reconnectingNote: String? = null,
     isError: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
@@ -325,6 +329,15 @@ private fun RetroSignalStatusBox(
                 maxLines = 4,
                 overflow = TextOverflow.Ellipsis,
             )
+            if (!reconnectingNote.isNullOrBlank()) {
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    text = reconnectingNote,
+                    color = RetroColors.DirectvNavyDark,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Bold,
+                )
+            }
             Spacer(modifier = Modifier.height(8.dp))
             Text(
                 text = hint,

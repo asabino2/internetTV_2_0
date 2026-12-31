@@ -139,5 +139,32 @@ app/build/outputs/apk/debug/app-debug.apk
 
 ### Install on Android TV / Emulator
 ```bash
-adb install -r app/build/outputs/apk/debug/app-debug.apk
+adb install -r app/build/outputs/apk/release/app-release.apk
 ```
+
+---
+
+## Changelog
+
+### v0.0.6
+- **Automatic Signal Recovery (No Signal Auto-Reconnect)**: While a channel is showing the **NO SIGNAL** alert, the player continuously checks in the background every 5 seconds to see if the stream comes back online.
+  - When the stream recovers, the **NO SIGNAL** alert automatically disappears and playback resumes seamlessly.
+  - Background checking continues without flickering the OSD until either the signal returns or the user switches to another channel.
+  - Added localized automatic signal recovery status note across all 10 supported languages.
+
+### v0.0.5
+- **Detailed "NO SIGNAL" OSD Box**: When tuning fails due to a stream error, offline server, ended broadcast, or 15-second buffering timeout, the **TUNING CHANNEL** box switches to a red alert header, displays **NO SIGNAL**, and shows the specific error reason directly underneath (localized in all 10 languages).
+- **Improved Playback Responsiveness**: Tuned playback HTTP connect/read timeouts and retry policy so offline channels report **NO SIGNAL** promptly instead of hanging indefinitely.
+- **UI Polish**: Fixed the tuning box header bar to span the full width of the OSD dialog and displayed the app version badge in Receiver Settings.
+
+### v0.0.4
+- **Broad Android TV Installation Compatibility**: Lowered `minSdk` to `21` (Android 5.0+), enabled APK signing schemes `v1 + v2 + v3`, enabled legacy native library packaging (`extractNativeLibs=true`), added base-density TV banner fallback, and provided signed release builds to prevent package parsing errors on Android TV devices.
+
+### v0.0.3
+- **Rebranding to Internet TV 2.0**: Updated app name, adaptive launcher icons, Android TV Leanback banner, and in-app branding with the `@TV INTERNET TV 2.0` logo.
+- **Reload List & 10-Language Localization**: Added **Reload List** and **Language** buttons to Receiver Settings with full live localization across Portuguese, English, Spanish, French, Italian, Polish, Turkish, Chinese, Russian, and Ukrainian (auto-detecting device locale with English fallback).
+- **Documentation**: Added full English `README.md`.
+
+### v0.0.1
+- Initial release with late-1990s DIRECTV-inspired OSD banner, expanded program info panel, audio & subtitle track selectors, classic EPG grid, M3U/XMLTV (URL & local file) support, automatic 24-hour Dummy XMLTV, and Android TV D-pad remote controls.
+
