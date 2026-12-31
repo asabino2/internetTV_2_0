@@ -28,6 +28,7 @@ class ConfigRepository(private val context: Context) {
         val XMLTV_FILE_NAME = stringPreferencesKey("xmltv_file_name")
         val LAST_CHANNEL_INDEX = intPreferencesKey("last_channel_index")
         val SETUP_COMPLETED = booleanPreferencesKey("setup_completed")
+        val APP_LANGUAGE_CODE = stringPreferencesKey("app_language_code")
     }
 
     val configFlow: Flow<AppConfig> = context.configDataStore.data.map { prefs ->
@@ -44,6 +45,7 @@ class ConfigRepository(private val context: Context) {
             xmltvFileName = prefs[Keys.XMLTV_FILE_NAME].orEmpty(),
             lastChannelIndex = prefs[Keys.LAST_CHANNEL_INDEX] ?: 0,
             hasCompletedInitialSetup = prefs[Keys.SETUP_COMPLETED] ?: false,
+            appLanguageCode = prefs[Keys.APP_LANGUAGE_CODE].orEmpty(),
         )
     }
 
@@ -61,12 +63,19 @@ class ConfigRepository(private val context: Context) {
             prefs[Keys.XMLTV_FILE_NAME] = config.xmltvFileName
             prefs[Keys.LAST_CHANNEL_INDEX] = config.lastChannelIndex
             prefs[Keys.SETUP_COMPLETED] = config.hasCompletedInitialSetup
+            prefs[Keys.APP_LANGUAGE_CODE] = config.appLanguageCode
         }
     }
 
     suspend fun saveLastChannelIndex(index: Int) {
         context.configDataStore.edit { prefs ->
             prefs[Keys.LAST_CHANNEL_INDEX] = index
+        }
+    }
+
+    suspend fun saveLanguageCode(languageCode: String) {
+        context.configDataStore.edit { prefs ->
+            prefs[Keys.APP_LANGUAGE_CODE] = languageCode
         }
     }
 }

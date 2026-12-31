@@ -10,6 +10,9 @@ import com.retrotv.directiptv.data.DemoPlaylist
 import com.retrotv.directiptv.data.DummyXmltvGenerator
 import com.retrotv.directiptv.data.M3uParser
 import com.retrotv.directiptv.data.XmltvParser
+import com.retrotv.directiptv.i18n.AppLanguage
+import com.retrotv.directiptv.i18n.AppStrings
+import com.retrotv.directiptv.i18n.AppStringsProvider
 import com.retrotv.directiptv.model.AppConfig
 import com.retrotv.directiptv.model.Channel
 import com.retrotv.directiptv.model.EpgData
@@ -37,9 +40,12 @@ enum class OverlayMode {
     SUBTITLE_DIALOG,
     EPG,
     SETTINGS,
+    LANGUAGE_DIALOG,
 }
 
 data class MainUiState(
+    val appLanguage: AppLanguage = AppLanguage.fromDeviceLocale(),
+    val strings: AppStrings = AppStringsProvider.forLanguage(AppLanguage.fromDeviceLocale()),
     val channels: List<Channel> = emptyList(),
     val currentChannelIndex: Int = 0,
     val epgData: EpgData = EpgData(isDummy = true),
@@ -65,11 +71,19 @@ data class MainUiState(
 
 class MainViewModel(application: Application) : AndroidViewModel(application) {
 
+    private val initialLanguage = AppLanguage.fromDeviceLocale()
+    private val initialStrings = AppStringsProvider.forLanguage(initialLanguage)
+
     private val contentLoader = ContentLoader(application)
     private val configRepository = ConfigRepository(application)
-    val playerManager = IptvPlayerManager(application, contentLoader.httpClient)
+    val playerManager = IptvPlayerManager(application, contentLoader.httpClient, initialStrings)
 
-    private val _uiState = MutableStateFlow(MainUiState())
+    private val _uiState = MutableStateFlow(
+        MainUiState(
+            appLanguage = initialLanguage,
+            strings = initialStrings,
+        )
+    )
     val uiState: StateFlow<MainUiState> = _uiState.asStateFlow()
 
     private var bannerAutoHideJob: Job? = null
@@ -91,11 +105,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
         }
 
-        // Restore persisted config on launch
+        // Restore persisted config (including saved language) on launch
         viewModelScope.launch {
             val saved = configRepository.readConfig()
+            val resolvedLang = AppLanguage.resolve(saved.appLanguageCode)
+            val resolvedStrings = AppStringsProvider.forLanguage(resolvedLang)
+            playerManager.updateStrings(resolvedStrings)
+
             _uiState.update {
                 it.copy(
+                    appLanguage = resolvedLang,
+                    strings = resolvedStrings,
                     config = saved,
                     draftConfig = saved,
                 )
@@ -106,7 +126,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 _uiState.update {
                     it.copy(
                         overlayMode = OverlayMode.SETTINGS,
-                        statusMessage = "Escolha seu arquivo ou URL M3U e XMLTV, ou clique em Carregar Demo.",
+                        statusMessage = resolvedStrings.initialSetupPrompt,
                     )
                 }
             }
@@ -122,8 +142,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun reportError(message: String) {
-        _uiState.update { it.copy(errorMessage = message) }
+    fun reportFilePickerUnavailable(isM3u: Boolean) {
+        val s = _uiState.value.strings
+        _uiState.update {
+            it.copy(
+                errorMessage = if (isM3u) s.filePickerUnavailableM3u else s.filePickerUnavailableXmltv
+            )
+        }
     }
 
     fun onM3uFilePicked(uriString: String, displayName: String) {
@@ -153,18 +178,39 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun saveAndLoadConfig(configToSave: AppConfig) {
+        val s = _uiState.value.strings
         val normalized = configToSave.copy(hasCompletedInitialSetup = true)
         if (!normalized.hasValidM3uSource()) {
-            _uiState.update {
-                it.copy(
-                    errorMessage = "Informe uma URL M3U válida, escolha um arquivo M3U ou selecione Canais Demo."
-                )
-            }
+            _uiState.update { it.copy(errorMessage = s.invalidM3uError) }
             return
         }
         viewModelScope.launch {
             configRepository.saveConfig(normalized)
             loadPlaylistAndEpg(normalized, keepSettingsOpenOnError = true)
+        }
+    }
+
+    /**
+     * Re-reads the active M3U (file or URL) and XMLTV (file, URL, or Dummy) and refreshes channels & EPG.
+     */
+    fun reloadCurrentList() {
+        val state = _uiState.value
+        val s = state.strings
+        val targetConfig = when {
+            state.draftConfig.hasValidM3uSource() -> state.draftConfig.copy(hasCompletedInitialSetup = true)
+            state.config.hasValidM3uSource() -> state.config
+            else -> {
+                _uiState.update { it.copy(errorMessage = s.invalidM3uError) }
+                return
+            }
+        }
+        viewModelScope.launch {
+            configRepository.saveConfig(targetConfig)
+            loadPlaylistAndEpg(
+                config = targetConfig,
+                keepSettingsOpenOnError = true,
+                initialStatus = s.reloadingListStatus,
+            )
         }
     }
 
@@ -178,19 +224,62 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         saveAndLoadConfig(demoConfig)
     }
 
+    fun openLanguageDialog() {
+        val currentIdx = AppLanguage.entries.indexOf(_uiState.value.appLanguage).coerceAtLeast(0)
+        _uiState.update {
+            it.copy(
+                overlayMode = OverlayMode.LANGUAGE_DIALOG,
+                focusedDialogIndex = currentIdx,
+            )
+        }
+    }
+
+    fun selectLanguageAt(index: Int) {
+        val chosen = AppLanguage.entries.getOrNull(index) ?: return
+        val newStrings = AppStringsProvider.forLanguage(chosen)
+        playerManager.updateStrings(newStrings)
+
+        _uiState.update { state ->
+            val updatedConfig = state.config.copy(appLanguageCode = chosen.code)
+            val updatedDraft = state.draftConfig.copy(appLanguageCode = chosen.code)
+            state.copy(
+                appLanguage = chosen,
+                strings = newStrings,
+                config = updatedConfig,
+                draftConfig = updatedDraft,
+                overlayMode = OverlayMode.SETTINGS,
+                statusMessage = if (state.channels.isEmpty()) newStrings.initialSetupPrompt else null,
+                errorMessage = null,
+            )
+        }
+
+        viewModelScope.launch {
+            configRepository.saveLanguageCode(chosen.code)
+        }
+    }
+
+    fun closeLanguageDialog() {
+        _uiState.update { it.copy(overlayMode = OverlayMode.SETTINGS) }
+    }
+
     fun dismissSettings() {
         if (_uiState.value.channels.isNotEmpty()) {
             _uiState.update { it.copy(overlayMode = OverlayMode.NONE, errorMessage = null) }
         }
     }
 
-    private fun loadPlaylistAndEpg(config: AppConfig, keepSettingsOpenOnError: Boolean) {
+    private fun loadPlaylistAndEpg(
+        config: AppConfig,
+        keepSettingsOpenOnError: Boolean,
+        initialStatus: String? = null,
+    ) {
         viewModelScope.launch {
+            val s = _uiState.value.strings
             _uiState.update {
                 it.copy(
                     isLoadingContent = true,
                     errorMessage = null,
-                    statusMessage = "Carregando lista M3U...",
+                    statusMessage = initialStatus ?: s.loadingM3uStatus,
                 )
             }
 
@@ -203,18 +292,19 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
                 val parsedChannels = M3uParser.parse(m3uText)
                 if (parsedChannels.isEmpty()) {
-                    throw IllegalStateException("Nenhum canal encontrado na lista M3U.")
+                    throw IllegalStateException(_uiState.value.strings.noChannelsFoundError)
                 }
 
                 _uiState.update {
-                    it.copy(statusMessage = "${parsedChannels.size} canais encontrados. Carregando guia XMLTV...")
+                    it.copy(statusMessage = it.strings.formatChannelsFound(parsedChannels.size))
                 }
 
                 val now = System.currentTimeMillis()
                 val epgData = loadOrGenerateEpg(config, parsedChannels, now)
 
+                val currentStrings = _uiState.value.strings
                 val safeIndex = config.lastChannelIndex.coerceIn(0, parsedChannels.lastIndex)
-                val epgLabel = if (epgData.isDummy) "Dummy XMLTV" else "XMLTV carregado"
+                val epgLabel = if (epgData.isDummy) currentStrings.dummyXmltvTag else currentStrings.xmltvLoadedTag
 
                 _uiState.update {
                     it.copy(
@@ -224,7 +314,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         config = config,
                         draftConfig = config,
                         isLoadingContent = false,
-                        statusMessage = "${parsedChannels.size} canais prontos ($epgLabel).",
+                        statusMessage = currentStrings.formatChannelsReady(parsedChannels.size, epgLabel),
                         errorMessage = null,
                         overlayMode = OverlayMode.BANNER,
                         isInfoExpanded = false,
@@ -234,10 +324,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
                 tuneToChannelIndex(safeIndex, showBanner = true, autoHideMs = 6000L)
             } catch (e: Exception) {
+                val currentStrings = _uiState.value.strings
                 _uiState.update {
                     it.copy(
                         isLoadingContent = false,
-                        errorMessage = e.message ?: "Falha ao carregar lista M3U.",
+                        errorMessage = e.message ?: currentStrings.m3uLoadFailedError,
                         overlayMode = if (keepSettingsOpenOnError || it.channels.isEmpty()) {
                             OverlayMode.SETTINGS
                         } else {
@@ -274,7 +365,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 DummyXmltvGenerator.fillMissingChannelsWithDummy(channels, realEpg, nowMs)
             }
         } catch (_: Exception) {
-            // Automatic fallback to Dummy XMLTV if remote/local XMLTV fails
             DummyXmltvGenerator.generateEpgData(channels, nowMs)
         }
     }
@@ -442,8 +532,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun handleRemoteKeyDown(keyCode: Int): Boolean {
         val state = _uiState.value
 
-        // In SETTINGS mode, let Compose handle D-pad navigation & keyboard input natively,
-        // only intercepting BACK to return to live TV when channels are available.
         if (state.overlayMode == OverlayMode.SETTINGS) {
             if (keyCode == KeyEvent.KEYCODE_BACK && state.channels.isNotEmpty() && !state.isLoadingContent) {
                 dismissSettings()
@@ -452,7 +540,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             return false
         }
 
-        // Direct numeric tuning (0..9) on live TV / banner
         if (state.overlayMode == OverlayMode.NONE || state.overlayMode == OverlayMode.BANNER) {
             val digit = keyCodeToDigit(keyCode)
             if (digit != null) {
@@ -466,6 +553,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             OverlayMode.BANNER -> handleKeyInBanner(keyCode)
             OverlayMode.AUDIO_DIALOG -> handleKeyInAudioDialog(keyCode)
             OverlayMode.SUBTITLE_DIALOG -> handleKeyInSubtitleDialog(keyCode)
+            OverlayMode.LANGUAGE_DIALOG -> handleKeyInLanguageDialog(keyCode)
             OverlayMode.EPG -> handleKeyInEpg(keyCode)
             OverlayMode.SETTINGS -> false
         }
@@ -609,6 +697,32 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
             KeyEvent.KEYCODE_BACK -> {
                 closeSubDialogToBanner()
+                true
+            }
+            else -> true
+        }
+    }
+
+    private fun handleKeyInLanguageDialog(keyCode: Int): Boolean {
+        val state = _uiState.value
+        val count = AppLanguage.entries.size
+        return when (keyCode) {
+            KeyEvent.KEYCODE_DPAD_UP -> {
+                val next = (state.focusedDialogIndex - 1 + count) % count
+                _uiState.update { it.copy(focusedDialogIndex = next) }
+                true
+            }
+            KeyEvent.KEYCODE_DPAD_DOWN -> {
+                val next = (state.focusedDialogIndex + 1) % count
+                _uiState.update { it.copy(focusedDialogIndex = next) }
+                true
+            }
+            KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER -> {
+                selectLanguageAt(state.focusedDialogIndex)
+                true
+            }
+            KeyEvent.KEYCODE_BACK -> {
+                closeLanguageDialog()
                 true
             }
             else -> true

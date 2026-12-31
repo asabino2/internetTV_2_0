@@ -20,16 +20,25 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.material3.Text
+import com.retrotv.directiptv.i18n.AppStrings
 import com.retrotv.directiptv.ui.theme.RetroColors
 import com.retrotv.directiptv.ui.theme.directvRaisedBevel
 import com.retrotv.directiptv.ui.theme.directvSunkenBevel
 
-enum class BannerActionIcon(val label: String) {
-    INFO("Mais informações"),
-    AUDIO("Idioma do áudio"),
-    SUBTITLE("Legendas"),
-    EPG("Guia EPG"),
-    SETTINGS("Configurações"),
+enum class BannerActionIcon {
+    INFO,
+    AUDIO,
+    SUBTITLE,
+    EPG,
+    SETTINGS;
+
+    fun localizedLabel(strings: AppStrings): String = when (this) {
+        INFO -> strings.iconInfo
+        AUDIO -> strings.iconAudio
+        SUBTITLE -> strings.iconSubtitle
+        EPG -> strings.iconEpg
+        SETTINGS -> strings.iconSettings
+    }
 }
 
 /**

@@ -1,5 +1,6 @@
 package com.retrotv.directiptv.ui.components
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -13,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicTextField
@@ -36,11 +38,16 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.retrotv.directiptv.R
+import com.retrotv.directiptv.i18n.AppLanguage
+import com.retrotv.directiptv.i18n.LocalAppStrings
 import com.retrotv.directiptv.model.AppConfig
 import com.retrotv.directiptv.model.M3uSourceMode
 import com.retrotv.directiptv.model.XmltvSourceMode
@@ -49,24 +56,29 @@ import com.retrotv.directiptv.ui.theme.directvRaisedBevel
 import com.retrotv.directiptv.ui.theme.directvSunkenBevel
 
 /**
- * Late-1990s DIRECTV Setup / Configurações screen for choosing M3U (file or URL)
- * and XMLTV (file, URL, or automatic Dummy XMLTV).
+ * Late-1990s DIRECTV Setup / Settings screen for choosing M3U (file or URL),
+ * XMLTV (file, URL, or automatic Dummy XMLTV), reloading lists, and picking app language.
  */
 @Composable
 fun SettingsOverlay(
     config: AppConfig,
+    activeLanguage: AppLanguage,
     isLoading: Boolean,
     statusMessage: String?,
     errorMessage: String?,
     canDismiss: Boolean,
+    canReload: Boolean,
     onUpdateDraft: (AppConfig) -> Unit,
     onPickM3uFile: () -> Unit,
     onPickXmltvFile: () -> Unit,
     onSaveAndLoad: (AppConfig) -> Unit,
     onLoadDemo: () -> Unit,
+    onReloadList: () -> Unit,
+    onOpenLanguageSelector: () -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val strings = LocalAppStrings.current
     val primaryFocusRequester = remember { FocusRequester() }
 
     LaunchedEffect(Unit) {
@@ -77,7 +89,7 @@ fun SettingsOverlay(
         modifier = modifier
             .fillMaxSize()
             .background(Color(0xDD0D1624))
-            .padding(horizontal = 44.dp, vertical = 22.dp),
+            .padding(horizontal = 36.dp, vertical = 18.dp),
         contentAlignment = Alignment.Center,
     ) {
         Column(
@@ -87,28 +99,54 @@ fun SettingsOverlay(
                 .directvRaisedBevel(thickness = 3.dp)
                 .padding(6.dp),
         ) {
-            // Classic DIRECTV Navy Header
+            // Classic DIRECTV Navy Header with Internet TV 2.0 Logo
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .background(RetroColors.DirectvNavy)
-                    .padding(horizontal = 18.dp, vertical = 12.dp),
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Column {
-                    Text(
-                        text = "CONFIGURAÇÕES DO RECEPTOR IPTV",
-                        color = RetroColors.TextWhite,
-                        fontSize = 21.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                    )
-                    Text(
-                        text = "Configure sua lista M3U e guia XMLTV (ou use o Dummy XMLTV automático)",
-                        color = RetroColors.TextMutedLight,
-                        fontSize = 13.sp,
-                    )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(48.dp)
+                            .background(Color.White)
+                            .directvSunkenBevel(thickness = 1.5.dp)
+                            .padding(3.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Image(
+                            painter = painterResource(id = R.drawable.app_logo),
+                            contentDescription = "Internet TV 2.0",
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    }
+                    Column {
+                        Text(
+                            text = strings.settingsHeaderTitle,
+                            color = RetroColors.TextWhite,
+                            fontSize = 20.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            text = strings.settingsHeaderSubtitle,
+                            color = RetroColors.TextMutedLight,
+                            fontSize = 13.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                 }
+                Spacer(modifier = Modifier.width(12.dp))
                 Box(
                     modifier = Modifier
                         .background(RetroColors.DirectvNavyDark)
@@ -116,7 +154,7 @@ fun SettingsOverlay(
                         .padding(horizontal = 10.dp, vertical = 4.dp),
                 ) {
                     Text(
-                        text = "RETROTV 90s",
+                        text = "INTERNET TV 2.0",
                         color = RetroColors.FocusGoldBright,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.ExtraBold,
@@ -129,36 +167,36 @@ fun SettingsOverlay(
                     .weight(1f)
                     .fillMaxWidth()
                     .verticalScroll(rememberScrollState())
-                    .padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
+                    .padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 // SECTION 1: M3U SOURCE
-                RetroSettingsSection(title = "1. LISTA DE CANAIS (ARQUIVO M3U OU URL)") {
+                RetroSettingsSection(title = strings.sectionM3uTitle) {
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         RetroChoiceButton(
-                            label = "Via URL (http/https)",
+                            label = strings.modeUrl,
                             selected = config.m3uMode == M3uSourceMode.URL,
                             onClick = { onUpdateDraft(config.copy(m3uMode = M3uSourceMode.URL)) },
                             modifier = Modifier.focusRequester(primaryFocusRequester),
                         )
                         RetroChoiceButton(
-                            label = "Arquivo Local (.m3u / .m3u8)",
+                            label = strings.modeLocalFile,
                             selected = config.m3uMode == M3uSourceMode.FILE,
                             onClick = { onUpdateDraft(config.copy(m3uMode = M3uSourceMode.FILE)) },
                         )
                         RetroChoiceButton(
-                            label = "Canais Demo",
+                            label = strings.modeDemo,
                             selected = config.m3uMode == M3uSourceMode.DEMO,
                             onClick = { onUpdateDraft(config.copy(m3uMode = M3uSourceMode.DEMO)) },
                         )
                     }
 
-                    Spacer(modifier = Modifier.height(10.dp))
+                    Spacer(modifier = Modifier.height(9.dp))
 
                     when (config.m3uMode) {
                         M3uSourceMode.URL -> {
                             Text(
-                                text = "URL da playlist M3U:",
+                                text = strings.m3uUrlLabel,
                                 color = RetroColors.TextBlack,
                                 fontSize = 14.sp,
                                 fontWeight = FontWeight.Bold,
@@ -167,7 +205,7 @@ fun SettingsOverlay(
                             RetroTextInput(
                                 value = config.m3uUrl,
                                 onValueChange = { onUpdateDraft(config.copy(m3uUrl = it)) },
-                                placeholder = "https://exemplo.com/lista.m3u",
+                                placeholder = "https://example.com/playlist.m3u",
                             )
                         }
 
@@ -177,13 +215,13 @@ fun SettingsOverlay(
                                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                             ) {
                                 RetroActionButton(
-                                    label = "Escolher Arquivo M3U...",
+                                    label = strings.pickM3uFileBtn,
                                     highlighted = false,
                                     onClick = onPickM3uFile,
                                 )
                                 Text(
                                     text = config.m3uFileName.ifBlank {
-                                        config.m3uFileUri.ifBlank { "Nenhum arquivo selecionado" }
+                                        config.m3uFileUri.ifBlank { strings.noFileSelected }
                                     },
                                     color = RetroColors.DirectvNavyDark,
                                     fontSize = 14.sp,
@@ -195,7 +233,7 @@ fun SettingsOverlay(
                             }
                             Spacer(modifier = Modifier.height(6.dp))
                             Text(
-                                text = "Ou informe o caminho local / URI manualmente:",
+                                text = strings.manualPathLabel,
                                 color = RetroColors.TextDark,
                                 fontSize = 13.sp,
                                 fontWeight = FontWeight.SemiBold,
@@ -204,13 +242,13 @@ fun SettingsOverlay(
                             RetroTextInput(
                                 value = config.m3uFileUri,
                                 onValueChange = { onUpdateDraft(config.copy(m3uFileUri = it)) },
-                                placeholder = "/sdcard/Download/canais.m3u",
+                                placeholder = "/sdcard/Download/channels.m3u",
                             )
                         }
 
                         M3uSourceMode.DEMO -> {
                             Text(
-                                text = "Usa 5 canais públicos de teste (incluindo stream HLS com múltiplos áudios e legendas para demonstração imediata).",
+                                text = strings.demoModeDescription,
                                 color = RetroColors.DirectvNavyDark,
                                 fontSize = 14.sp,
                                 fontWeight = FontWeight.SemiBold,
@@ -220,31 +258,31 @@ fun SettingsOverlay(
                 }
 
                 // SECTION 2: XMLTV SOURCE
-                RetroSettingsSection(title = "2. GUIA DE PROGRAMAÇÃO (XMLTV OU DUMMY XMLTV)") {
+                RetroSettingsSection(title = strings.sectionXmltvTitle) {
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         RetroChoiceButton(
-                            label = "Dummy XMLTV (Automático)",
+                            label = strings.modeDummyXmltv,
                             selected = config.xmltvMode == XmltvSourceMode.DUMMY,
                             onClick = { onUpdateDraft(config.copy(xmltvMode = XmltvSourceMode.DUMMY)) },
                         )
                         RetroChoiceButton(
-                            label = "Via URL (.xml / .xml.gz)",
+                            label = strings.modeXmltvUrl,
                             selected = config.xmltvMode == XmltvSourceMode.URL,
                             onClick = { onUpdateDraft(config.copy(xmltvMode = XmltvSourceMode.URL)) },
                         )
                         RetroChoiceButton(
-                            label = "Arquivo Local (.xml / .gz)",
+                            label = strings.modeXmltvFile,
                             selected = config.xmltvMode == XmltvSourceMode.FILE,
                             onClick = { onUpdateDraft(config.copy(xmltvMode = XmltvSourceMode.FILE)) },
                         )
                     }
 
-                    Spacer(modifier = Modifier.height(10.dp))
+                    Spacer(modifier = Modifier.height(9.dp))
 
                     when (config.xmltvMode) {
                         XmltvSourceMode.DUMMY -> {
                             Text(
-                                text = "Modo Dummy XMLTV ativo: gera automaticamente uma grade XMLTV completa de 24h para todos os canais da sua lista M3U.",
+                                text = strings.dummyXmltvDescription,
                                 color = RetroColors.DirectvNavyDark,
                                 fontSize = 14.sp,
                                 fontWeight = FontWeight.SemiBold,
@@ -253,7 +291,7 @@ fun SettingsOverlay(
 
                         XmltvSourceMode.URL -> {
                             Text(
-                                text = "URL do guia XMLTV (opcional — se vazio, usa Dummy XMLTV):",
+                                text = strings.xmltvUrlLabel,
                                 color = RetroColors.TextBlack,
                                 fontSize = 14.sp,
                                 fontWeight = FontWeight.Bold,
@@ -262,7 +300,7 @@ fun SettingsOverlay(
                             RetroTextInput(
                                 value = config.xmltvUrl,
                                 onValueChange = { onUpdateDraft(config.copy(xmltvUrl = it)) },
-                                placeholder = "https://exemplo.com/epg.xml.gz",
+                                placeholder = "https://example.com/epg.xml.gz",
                             )
                         }
 
@@ -272,13 +310,13 @@ fun SettingsOverlay(
                                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                             ) {
                                 RetroActionButton(
-                                    label = "Escolher Arquivo XMLTV...",
+                                    label = strings.pickXmltvFileBtn,
                                     highlighted = false,
                                     onClick = onPickXmltvFile,
                                 )
                                 Text(
                                     text = config.xmltvFileName.ifBlank {
-                                        config.xmltvFileUri.ifBlank { "Nenhum arquivo (usará Dummy XMLTV)" }
+                                        config.xmltvFileUri.ifBlank { strings.noXmltvFileSelected }
                                     },
                                     color = RetroColors.DirectvNavyDark,
                                     fontSize = 14.sp,
@@ -290,7 +328,7 @@ fun SettingsOverlay(
                             }
                             Spacer(modifier = Modifier.height(6.dp))
                             Text(
-                                text = "Ou informe o caminho local / URI do XMLTV:",
+                                text = strings.manualXmltvPathLabel,
                                 color = RetroColors.TextDark,
                                 fontSize = 13.sp,
                                 fontWeight = FontWeight.SemiBold,
@@ -319,8 +357,8 @@ fun SettingsOverlay(
                     ) {
                         Text(
                             text = when {
-                                isLoading -> "Carregando lista de canais e guia XMLTV..."
-                                !errorMessage.isNullOrBlank() -> "Erro: $errorMessage"
+                                isLoading -> statusMessage ?: strings.loadingPlaylistAndEpg
+                                !errorMessage.isNullOrBlank() -> "${strings.errorPrefix}: $errorMessage"
                                 else -> statusMessage.orEmpty()
                             },
                             color = RetroColors.TextWhite,
@@ -331,34 +369,50 @@ fun SettingsOverlay(
                 }
             }
 
-            // Bottom Action Bar
+            // Bottom Action Bar:
+            // [Save & Load] [Load Demo (Quick)] [Reload List] [Language: ...]   ...   [Back to TV]
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .background(RetroColors.PanelGreyDark)
                     .directvRaisedBevel(thickness = 1.5.dp)
-                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
                     RetroActionButton(
-                        label = if (isLoading) "Carregando..." else "Salvar e Carregar",
+                        label = if (isLoading) strings.loadingBtn else strings.saveAndLoadBtn,
                         highlighted = true,
                         enabled = !isLoading,
                         onClick = { onSaveAndLoad(config) },
                     )
                     RetroActionButton(
-                        label = "Carregar Demo (Rápido)",
+                        label = strings.loadDemoQuickBtn,
                         highlighted = false,
                         enabled = !isLoading,
                         onClick = onLoadDemo,
+                    )
+                    RetroActionButton(
+                        label = strings.reloadListBtn,
+                        highlighted = false,
+                        enabled = !isLoading && canReload,
+                        onClick = onReloadList,
+                    )
+                    RetroActionButton(
+                        label = "${strings.languageBtnPrefix}: ${activeLanguage.nativeName}",
+                        highlighted = false,
+                        enabled = !isLoading,
+                        onClick = onOpenLanguageSelector,
                     )
                 }
 
                 if (canDismiss) {
                     RetroActionButton(
-                        label = "Voltar à TV",
+                        label = strings.backToTvBtn,
                         highlighted = false,
                         enabled = !isLoading,
                         onClick = onDismiss,
@@ -435,7 +489,7 @@ private fun RetroChoiceButton(
                 else Modifier.directvRaisedBevel(thickness = 2.dp)
             )
             .clickable { onClick() }
-            .padding(horizontal = 14.dp, vertical = 9.dp),
+            .padding(horizontal = 12.dp, vertical = 8.dp),
     ) {
         Text(
             text = if (selected) "● $label" else label,
@@ -444,8 +498,9 @@ private fun RetroChoiceButton(
                 selected -> RetroColors.FocusGoldBright
                 else -> RetroColors.TextBlack
             },
-            fontSize = 14.sp,
+            fontSize = 13.sp,
             fontWeight = FontWeight.Bold,
+            maxLines = 1,
         )
     }
 }
@@ -487,7 +542,7 @@ private fun RetroActionButton(
                 else Modifier.directvRaisedBevel(thickness = 2.dp)
             )
             .clickable(enabled = enabled) { onClick() }
-            .padding(horizontal = 18.dp, vertical = 10.dp),
+            .padding(horizontal = 13.dp, vertical = 9.dp),
     ) {
         Text(
             text = label,
@@ -497,8 +552,9 @@ private fun RetroActionButton(
                 highlighted -> RetroColors.TextWhite
                 else -> RetroColors.TextBlack
             },
-            fontSize = 15.sp,
+            fontSize = 13.sp,
             fontWeight = FontWeight.ExtraBold,
+            maxLines = 1,
         )
     }
 }
@@ -520,13 +576,13 @@ private fun RetroTextInput(
                 if (focused) Modifier.border(2.5.dp, RetroColors.FocusGold)
                 else Modifier.directvSunkenBevel(thickness = 2.dp)
             )
-            .padding(horizontal = 10.dp, vertical = 9.dp),
+            .padding(horizontal = 10.dp, vertical = 8.dp),
     ) {
         if (value.isEmpty()) {
             Text(
                 text = placeholder,
                 color = Color(0xFF6C7684),
-                fontSize = 15.sp,
+                fontSize = 14.sp,
             )
         }
         BasicTextField(
@@ -535,7 +591,7 @@ private fun RetroTextInput(
             singleLine = true,
             textStyle = TextStyle(
                 color = RetroColors.TextBlack,
-                fontSize = 15.sp,
+                fontSize = 14.sp,
                 fontWeight = FontWeight.SemiBold,
             ),
             cursorBrush = SolidColor(RetroColors.DirectvNavy),

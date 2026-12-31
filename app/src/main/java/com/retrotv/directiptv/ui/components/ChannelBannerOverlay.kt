@@ -26,6 +26,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.SubcomposeAsyncImage
+import com.retrotv.directiptv.i18n.LocalAppStrings
 import com.retrotv.directiptv.model.Channel
 import com.retrotv.directiptv.model.Program
 import com.retrotv.directiptv.ui.theme.RetroColors
@@ -98,20 +99,21 @@ fun ChannelBannerOverlay(
     onIconClick: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val strings = LocalAppStrings.current
+    val locale = strings.language.locale
     val icons = BannerActionIcon.entries
     val safeFocusIndex = focusedIconIndex.coerceIn(0, icons.lastIndex)
     val focusedIcon = icons[safeFocusIndex]
 
     val title = program?.title ?: channel.name
     val timeRange = if (program != null) {
-        TimeFormatters.formatTimeRange(program.startTimeMs, program.endTimeMs)
+        TimeFormatters.formatTimeRange(program.startTimeMs, program.endTimeMs, strings)
     } else {
-        "Transmissão ao vivo"
+        strings.liveBroadcast
     }
-    val rating = program?.rating ?: "Não censurado"
-    val category = program?.category ?: channel.groupTitle
-    val description = program?.description?.takeIf { it.isNotBlank() }
-        ?: "Nenhuma descrição adicional disponível para este programa."
+    val rating = program?.rating?.takeIf { it.isNotBlank() } ?: strings.unrated
+    val category = program?.category?.takeIf { it.isNotBlank() } ?: channel.groupTitle.ifBlank { strings.defaultCategory }
+    val description = program?.description?.takeIf { it.isNotBlank() } ?: strings.noDescriptionAvailable
 
     Column(
         modifier = modifier
@@ -126,7 +128,7 @@ fun ChannelBannerOverlay(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.Top,
         ) {
-            // Left Column: Black Logo Box + "Ca XXX" + Channel Callsign
+            // Left Column: Black Logo Box + Channel Prefix/Number + Callsign
             Column(
                 modifier = Modifier.width(114.dp),
                 horizontalAlignment = Alignment.Start,
@@ -139,7 +141,7 @@ fun ChannelBannerOverlay(
                 )
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
-                    text = "Ca ${channel.number}",
+                    text = "${strings.channelPrefix} ${channel.number}",
                     color = RetroColors.TextBlack,
                     fontSize = 18.sp,
                     fontWeight = FontWeight.Bold,
@@ -221,17 +223,17 @@ fun ChannelBannerOverlay(
 
                     Spacer(modifier = Modifier.width(16.dp))
 
-                    // Right-aligned Live Clock, Date, Category (matches Image 1 & 2)
+                    // Right-aligned Live Clock, Date, Category
                     Column(horizontalAlignment = Alignment.End) {
                         Spacer(modifier = Modifier.height(6.dp))
                         Text(
-                            text = TimeFormatters.formatHourMinute(nowMs),
+                            text = TimeFormatters.formatHourMinute(nowMs, locale),
                             color = RetroColors.TextBlack,
                             fontSize = 19.sp,
                             fontWeight = FontWeight.Bold,
                         )
                         Text(
-                            text = TimeFormatters.formatDirectvDate(nowMs),
+                            text = TimeFormatters.formatDirectvDate(nowMs, locale),
                             color = RetroColors.TextBlack,
                             fontSize = 18.sp,
                             fontWeight = FontWeight.SemiBold,
@@ -248,7 +250,7 @@ fun ChannelBannerOverlay(
 
                 Spacer(modifier = Modifier.height(8.dp))
 
-                // Bottom row of header: Mini speaker indicator + 5 DIRECTV beveled icon tiles + focused label
+                // Bottom row of header: Mini speaker indicator + 5 DIRECTV beveled icon tiles
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -262,7 +264,7 @@ fun ChannelBannerOverlay(
                             RetroMiniSpeakerIndicator()
                         }
                         Text(
-                            text = "▶ ${focusedIcon.label}",
+                            text = "▶ ${focusedIcon.localizedLabel(strings)}",
                             color = RetroColors.DirectvNavyDark,
                             fontSize = 14.sp,
                             fontWeight = FontWeight.Bold,
@@ -288,7 +290,7 @@ fun ChannelBannerOverlay(
             }
         }
 
-        // Expanded Program Synopsis Section (Image 2 layout!)
+        // Expanded Program Synopsis Section (Image 2 layout)
         if (isInfoExpanded) {
             Spacer(modifier = Modifier.height(12.dp))
             Box(
@@ -330,13 +332,13 @@ fun ChannelBannerOverlay(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        text = "Áudio: $audioLanguageLabel  •  Legenda: ${if (subtitlesEnabled) "Ativada" else "Desativada"}",
+                        text = "${strings.audioLabel}: $audioLanguageLabel  •  ${strings.subtitleLabel}: ${if (subtitlesEnabled) strings.statusOn else strings.statusOff}",
                         color = RetroColors.DirectvNavyDark,
                         fontSize = 14.sp,
                         fontWeight = FontWeight.Bold,
                     )
                     Text(
-                        text = "[◄ ►] Ícones  •  [OK] Selecionar  •  [▲ ▼] Canal  •  [VOLTAR] Fechar",
+                        text = strings.bannerExpandedHint,
                         color = RetroColors.TextDark,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.SemiBold,

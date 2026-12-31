@@ -14,6 +14,9 @@ import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import com.retrotv.directiptv.data.ContentLoader
+import com.retrotv.directiptv.i18n.AppLanguage
+import com.retrotv.directiptv.i18n.AppStrings
+import com.retrotv.directiptv.i18n.AppStringsProvider
 import com.retrotv.directiptv.model.AudioTrackOption
 import com.retrotv.directiptv.model.Channel
 import com.retrotv.directiptv.model.SubtitleTrackOption
@@ -38,13 +41,13 @@ data class PlayerStateSnapshot(
         SubtitleTrackOption(
             groupIndex = -1,
             trackIndex = -1,
-            label = "Desativada (Sem legenda)",
+            label = AppStringsProvider.forLanguage(AppLanguage.fromDeviceLocale()).subtitleOffOption,
             languageCode = null,
             isSelected = true,
             isOff = true,
         )
     ),
-    val currentAudioLanguageLabel: String = "Português",
+    val currentAudioLanguageLabel: String = AppStringsProvider.forLanguage(AppLanguage.fromDeviceLocale()).defaultAudioLabel,
     val subtitlesEnabled: Boolean = false,
 )
 
@@ -52,8 +55,25 @@ data class PlayerStateSnapshot(
 class IptvPlayerManager(
     private val context: Context,
     private val okHttpClient: OkHttpClient,
+    initialStrings: AppStrings = AppStringsProvider.forLanguage(AppLanguage.fromDeviceLocale()),
 ) {
-    private val _state = MutableStateFlow(PlayerStateSnapshot())
+    private var strings: AppStrings = initialStrings
+
+    private val _state = MutableStateFlow(
+        PlayerStateSnapshot(
+            subtitleTracks = listOf(
+                SubtitleTrackOption(
+                    groupIndex = -1,
+                    trackIndex = -1,
+                    label = initialStrings.subtitleOffOption,
+                    languageCode = null,
+                    isSelected = true,
+                    isOff = true,
+                )
+            ),
+            currentAudioLanguageLabel = initialStrings.defaultAudioLabel,
+        )
+    )
     val state: StateFlow<PlayerStateSnapshot> = _state.asStateFlow()
 
     private val okHttpDataSourceFactory = OkHttpDataSource.Factory(okHttpClient)
@@ -68,10 +88,9 @@ class IptvPlayerManager(
         .build()
         .apply {
             playWhenReady = true
-            // Prefer Portuguese audio by default, subtitles disabled by default
             trackSelectionParameters = trackSelectionParameters
                 .buildUpon()
-                .setPreferredAudioLanguages("pt", "por", "pt-BR")
+                .setPreferredAudioLanguages(initialStrings.language.code, "en")
                 .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
                 .build()
         }
@@ -94,7 +113,7 @@ class IptvPlayerManager(
         override fun onPlayerError(error: PlaybackException) {
             _state.value = _state.value.copy(
                 status = PlaybackStatus.ERROR,
-                errorMessage = "Sem sinal: ${error.errorCodeName} (${error.localizedMessage ?: "falha na transmissão"})",
+                errorMessage = "${strings.signalErrorPrefix}: ${error.errorCodeName} (${error.localizedMessage ?: strings.streamFailureFallback})",
             )
         }
 
@@ -105,6 +124,15 @@ class IptvPlayerManager(
 
     init {
         player.addListener(listener)
+    }
+
+    fun updateStrings(newStrings: AppStrings) {
+        strings = newStrings
+        player.trackSelectionParameters = player.trackSelectionParameters
+            .buildUpon()
+            .setPreferredAudioLanguages(newStrings.language.code, "en")
+            .build()
+        refreshTracks(player.currentTracks)
     }
 
     fun playChannel(channel: Channel) {
@@ -166,7 +194,19 @@ class IptvPlayerManager(
     fun stop() {
         player.stop()
         player.clearMediaItems()
-        _state.value = PlayerStateSnapshot()
+        _state.value = PlayerStateSnapshot(
+            subtitleTracks = listOf(
+                SubtitleTrackOption(
+                    groupIndex = -1,
+                    trackIndex = -1,
+                    label = strings.subtitleOffOption,
+                    languageCode = null,
+                    isSelected = true,
+                    isOff = true,
+                )
+            ),
+            currentAudioLanguageLabel = strings.defaultAudioLabel,
+        )
     }
 
     fun release() {
@@ -189,11 +229,15 @@ class IptvPlayerManager(
                         if (!group.isTrackSupported(trackIdx)) continue
                         val format = group.getTrackFormat(trackIdx)
                         val isSelected = group.isTrackSelected(trackIdx)
-                        val langName = formatLanguageName(format.language, format.label, "Áudio ${audioList.size + 1}")
+                        val langName = formatLanguageName(
+                            format.language,
+                            format.label,
+                            "${strings.audioTrackFallback} ${audioList.size + 1}",
+                        )
                         val channelsSuffix = when (format.channelCount) {
                             6 -> " (5.1)"
-                            2 -> " (Estéreo)"
-                            1 -> " (Mono)"
+                            2 -> strings.stereoSuffix
+                            1 -> strings.monoSuffix
                             else -> ""
                         }
                         val fullLabel = "$langName$channelsSuffix"
@@ -216,7 +260,11 @@ class IptvPlayerManager(
                         val format = group.getTrackFormat(trackIdx)
                         val isSelected = !textDisabled && group.isTrackSelected(trackIdx)
                         if (isSelected) anySubtitleSelected = true
-                        val langName = formatLanguageName(format.language, format.label, "Legenda ${subtitleList.size + 1}")
+                        val langName = formatLanguageName(
+                            format.language,
+                            format.label,
+                            "${strings.subtitleTrackFallback} ${subtitleList.size + 1}",
+                        )
                         subtitleList.add(
                             SubtitleTrackOption(
                                 groupIndex = groupIdx,
@@ -235,7 +283,7 @@ class IptvPlayerManager(
         val offOption = SubtitleTrackOption(
             groupIndex = -1,
             trackIndex = -1,
-            label = "Desativada (Sem legenda)",
+            label = strings.subtitleOffOption,
             languageCode = null,
             isSelected = textDisabled || !anySubtitleSelected,
             isOff = true,
@@ -244,18 +292,19 @@ class IptvPlayerManager(
         _state.value = _state.value.copy(
             audioTracks = audioList,
             subtitleTracks = listOf(offOption) + subtitleList,
-            currentAudioLanguageLabel = selectedAudioLabel ?: "Português",
+            currentAudioLanguageLabel = selectedAudioLabel ?: strings.defaultAudioLabel,
             subtitlesEnabled = !textDisabled && anySubtitleSelected,
         )
     }
 
     private fun formatLanguageName(languageCode: String?, rawLabel: String?, fallback: String): String {
         val code = languageCode?.trim()?.takeIf { it.isNotEmpty() && !it.equals("und", ignoreCase = true) }
-        val ptLocale = Locale("pt", "BR")
+        val displayLocale = strings.language.locale
         val fromCode = code?.let {
             val loc = Locale.forLanguageTag(it)
-            loc.getDisplayLanguage(ptLocale).takeIf { name -> name.isNotBlank() && !name.equals(it, ignoreCase = true) }
-                ?.replaceFirstChar { ch -> ch.titlecase(ptLocale) }
+            loc.getDisplayLanguage(displayLocale)
+                .takeIf { name -> name.isNotBlank() && !name.equals(it, ignoreCase = true) }
+                ?.replaceFirstChar { ch -> ch.titlecase(displayLocale) }
         }
         val cleanLabel = rawLabel?.trim()?.takeIf { it.isNotEmpty() }
         return when {

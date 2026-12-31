@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -27,6 +28,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.ui.CaptionStyleCompat
 import androidx.media3.ui.PlayerView
+import com.retrotv.directiptv.i18n.AppLanguage
+import com.retrotv.directiptv.i18n.LocalAppStrings
 import com.retrotv.directiptv.player.PlaybackStatus
 import com.retrotv.directiptv.ui.components.ChannelBannerOverlay
 import com.retrotv.directiptv.ui.components.DirectvEpgOverlay
@@ -44,189 +47,228 @@ fun MainScreen(
     onPickXmltvFile: () -> Unit,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val strings = state.strings
     val currentChannel = state.currentChannel
     val currentProgram = currentChannel?.let { state.epgData.getCurrentProgram(it, state.nowMs) }
 
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(Color.Black),
-    ) {
-        // 1. Fullscreen Media3 ExoPlayer surface (handles video + subtitle rendering)
-        AndroidView(
-            factory = { ctx ->
-                PlayerView(ctx).apply {
-                    player = viewModel.playerManager.player
-                    useController = false
-                    isFocusable = false
-                    isFocusableInTouchMode = false
-                    keepScreenOn = true
-                    layoutParams = ViewGroup.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT,
-                        ViewGroup.LayoutParams.MATCH_PARENT,
-                    )
-                    subtitleView?.setStyle(
-                        CaptionStyleCompat(
-                            AndroidColor.WHITE,
-                            AndroidColor.argb(185, 0, 0, 0),
-                            AndroidColor.TRANSPARENT,
-                            CaptionStyleCompat.EDGE_TYPE_DROP_SHADOW,
-                            AndroidColor.BLACK,
-                            null,
-                        )
-                    )
-                }
-            },
+    CompositionLocalProvider(LocalAppStrings provides strings) {
+        Box(
             modifier = Modifier
                 .fillMaxSize()
-                .clickable(
-                    indication = null,
-                    interactionSource = remember { MutableInteractionSource() },
-                ) {
-                    if (state.overlayMode == OverlayMode.NONE) {
-                        viewModel.showBanner(expandedInfo = false)
+                .background(Color.Black),
+        ) {
+            // 1. Fullscreen Media3 ExoPlayer surface (handles video + subtitle rendering)
+            AndroidView(
+                factory = { ctx ->
+                    PlayerView(ctx).apply {
+                        player = viewModel.playerManager.player
+                        useController = false
+                        isFocusable = false
+                        isFocusableInTouchMode = false
+                        keepScreenOn = true
+                        layoutParams = ViewGroup.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                        )
+                        subtitleView?.setStyle(
+                            CaptionStyleCompat(
+                                AndroidColor.WHITE,
+                                AndroidColor.argb(185, 0, 0, 0),
+                                AndroidColor.TRANSPARENT,
+                                CaptionStyleCompat.EDGE_TYPE_DROP_SHADOW,
+                                AndroidColor.BLACK,
+                                null,
+                            )
+                        )
                     }
                 },
-        )
-
-        // 2. Retro DIRECTV Buffering / No Signal OSD Box (shown when tuning or on stream error)
-        if (currentChannel != null && state.overlayMode != OverlayMode.EPG && state.overlayMode != OverlayMode.SETTINGS) {
-            when (state.playerState.status) {
-                PlaybackStatus.BUFFERING -> {
-                    RetroSignalStatusBox(
-                        title = "SINTONIZANDO CANAL ${currentChannel.number}",
-                        message = "Aguardando sinal digital de ${currentChannel.name}...",
-                        modifier = Modifier.align(Alignment.Center),
-                    )
-                }
-                PlaybackStatus.ERROR -> {
-                    RetroSignalStatusBox(
-                        title = "SINAL INDISPONÍVEL — Ca ${currentChannel.number}",
-                        message = state.playerState.errorMessage
-                            ?: "Não foi possível reproduzir este canal. Use ▲/▼ para mudar de canal.",
-                        isError = true,
-                        modifier = Modifier.align(Alignment.Center),
-                    )
-                }
-                else -> Unit
-            }
-        }
-
-        // 3. Classic DIRECTV Numeric Channel Entry OSD (when pressing 0-9 on remote)
-        if (state.channelDigitBuffer.isNotEmpty()) {
-            Box(
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(top = 28.dp, end = 42.dp)
-                    .background(RetroColors.DirectvNavy)
-                    .directvRaisedBevel(thickness = 2.dp)
-                    .padding(horizontal = 18.dp, vertical = 10.dp),
-            ) {
-                Text(
-                    text = "Ca ${state.channelDigitBuffer}",
-                    color = RetroColors.FocusGoldBright,
-                    fontSize = 30.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                )
-            }
-        }
-
-        // 4. DIRECTV Channel Banner Overlay (Image 1 & Image 2)
-        if (currentChannel != null &&
-            (state.overlayMode == OverlayMode.BANNER ||
-                state.overlayMode == OverlayMode.AUDIO_DIALOG ||
-                state.overlayMode == OverlayMode.SUBTITLE_DIALOG)
-        ) {
-            ChannelBannerOverlay(
-                channel = currentChannel,
-                logoUrl = state.epgData.resolveLogoUrl(currentChannel),
-                program = currentProgram,
-                nowMs = state.nowMs,
-                audioLanguageLabel = state.playerState.currentAudioLanguageLabel,
-                subtitlesEnabled = state.playerState.subtitlesEnabled,
-                focusedIconIndex = state.focusedBannerIconIndex,
-                isInfoExpanded = state.isInfoExpanded && state.overlayMode == OverlayMode.BANNER,
-                onIconClick = { idx -> viewModel.activateBannerIcon(idx) },
-                modifier = Modifier.align(Alignment.TopCenter),
-            )
-        }
-
-        // 5. Audio Language Selector Popup (Icon 2)
-        if (state.overlayMode == OverlayMode.AUDIO_DIALOG) {
-            val audioItems = state.playerState.audioTracks.map {
-                TrackDialogItem(label = it.label, isCurrentlyActive = it.isSelected)
-            }
-            Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(Color(0x66000000)),
-                contentAlignment = Alignment.Center,
+                    .clickable(
+                        indication = null,
+                        interactionSource = remember { MutableInteractionSource() },
+                    ) {
+                        if (state.overlayMode == OverlayMode.NONE) {
+                            viewModel.showBanner(expandedInfo = false)
+                        }
+                    },
+            )
+
+            // 2. Retro DIRECTV Buffering / No Signal OSD Box
+            if (currentChannel != null &&
+                state.overlayMode != OverlayMode.EPG &&
+                state.overlayMode != OverlayMode.SETTINGS &&
+                state.overlayMode != OverlayMode.LANGUAGE_DIALOG
             ) {
-                TrackSelectorDialog(
-                    title = "IDIOMA DO ÁUDIO",
-                    subtitle = "Canal ${currentChannel?.number ?: ""} — ${currentChannel?.name.orEmpty()}",
-                    items = audioItems,
-                    emptyMessage = "Este canal transmite apenas a faixa de áudio padrão.",
-                    focusedIndex = state.focusedDialogIndex,
-                    onSelectIndex = { idx -> viewModel.selectAudioAt(idx) },
-                    onDismiss = { viewModel.closeSubDialogToBanner() },
+                when (state.playerState.status) {
+                    PlaybackStatus.BUFFERING -> {
+                        RetroSignalStatusBox(
+                            title = strings.formatTuningTitle(currentChannel.number),
+                            message = strings.formatWaitingSignal(currentChannel.name),
+                            hint = strings.signalBoxHint,
+                            modifier = Modifier.align(Alignment.Center),
+                        )
+                    }
+                    PlaybackStatus.ERROR -> {
+                        RetroSignalStatusBox(
+                            title = strings.formatNoSignalTitle(currentChannel.number),
+                            message = state.playerState.errorMessage ?: strings.playbackFailedMsg,
+                            hint = strings.signalBoxHint,
+                            isError = true,
+                            modifier = Modifier.align(Alignment.Center),
+                        )
+                    }
+                    else -> Unit
+                }
+            }
+
+            // 3. Classic DIRECTV Numeric Channel Entry OSD (when pressing 0-9 on remote)
+            if (state.channelDigitBuffer.isNotEmpty()) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(top = 28.dp, end = 42.dp)
+                        .background(RetroColors.DirectvNavy)
+                        .directvRaisedBevel(thickness = 2.dp)
+                        .padding(horizontal = 18.dp, vertical = 10.dp),
+                ) {
+                    Text(
+                        text = "${strings.channelPrefix} ${state.channelDigitBuffer}",
+                        color = RetroColors.FocusGoldBright,
+                        fontSize = 30.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                    )
+                }
+            }
+
+            // 4. DIRECTV Channel Banner Overlay (Image 1 & Image 2)
+            if (currentChannel != null &&
+                (state.overlayMode == OverlayMode.BANNER ||
+                    state.overlayMode == OverlayMode.AUDIO_DIALOG ||
+                    state.overlayMode == OverlayMode.SUBTITLE_DIALOG)
+            ) {
+                ChannelBannerOverlay(
+                    channel = currentChannel,
+                    logoUrl = state.epgData.resolveLogoUrl(currentChannel),
+                    program = currentProgram,
+                    nowMs = state.nowMs,
+                    audioLanguageLabel = state.playerState.currentAudioLanguageLabel,
+                    subtitlesEnabled = state.playerState.subtitlesEnabled,
+                    focusedIconIndex = state.focusedBannerIconIndex,
+                    isInfoExpanded = state.isInfoExpanded && state.overlayMode == OverlayMode.BANNER,
+                    onIconClick = { idx -> viewModel.activateBannerIcon(idx) },
+                    modifier = Modifier.align(Alignment.TopCenter),
                 )
             }
-        }
 
-        // 6. Subtitle Language Selector Popup (Icon 3, includes "Desativada")
-        if (state.overlayMode == OverlayMode.SUBTITLE_DIALOG) {
-            val subtitleItems = state.playerState.subtitleTracks.map {
-                TrackDialogItem(label = it.label, isCurrentlyActive = it.isSelected)
+            // 5. Audio Language Selector Popup (Icon 2)
+            if (state.overlayMode == OverlayMode.AUDIO_DIALOG) {
+                val audioItems = state.playerState.audioTracks.map {
+                    TrackDialogItem(label = it.label, isCurrentlyActive = it.isSelected)
+                }
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(Color(0x66000000)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    TrackSelectorDialog(
+                        title = strings.audioDialogTitle,
+                        subtitle = strings.formatChannelSubtitle(currentChannel?.number, currentChannel?.name.orEmpty()),
+                        items = audioItems,
+                        emptyMessage = strings.audioDialogEmpty,
+                        focusedIndex = state.focusedDialogIndex,
+                        onSelectIndex = { idx -> viewModel.selectAudioAt(idx) },
+                        onDismiss = { viewModel.closeSubDialogToBanner() },
+                    )
+                }
             }
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(Color(0x66000000)),
-                contentAlignment = Alignment.Center,
-            ) {
-                TrackSelectorDialog(
-                    title = "IDIOMA DA LEGENDA (CC)",
-                    subtitle = "Selecione um idioma ou desative as legendas:",
-                    items = subtitleItems,
-                    emptyMessage = "Nenhuma faixa de legenda disponível neste canal.",
-                    focusedIndex = state.focusedDialogIndex,
-                    onSelectIndex = { idx -> viewModel.selectSubtitleAt(idx) },
-                    onDismiss = { viewModel.closeSubDialogToBanner() },
+
+            // 6. Subtitle Language Selector Popup (Icon 3, includes "Off")
+            if (state.overlayMode == OverlayMode.SUBTITLE_DIALOG) {
+                val subtitleItems = state.playerState.subtitleTracks.map {
+                    TrackDialogItem(label = it.label, isCurrentlyActive = it.isSelected)
+                }
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(Color(0x66000000)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    TrackSelectorDialog(
+                        title = strings.subtitleDialogTitle,
+                        subtitle = strings.subtitleDialogSubtitle,
+                        items = subtitleItems,
+                        emptyMessage = strings.subtitleDialogEmpty,
+                        focusedIndex = state.focusedDialogIndex,
+                        onSelectIndex = { idx -> viewModel.selectSubtitleAt(idx) },
+                        onDismiss = { viewModel.closeSubDialogToBanner() },
+                    )
+                }
+            }
+
+            // 7. Late-90s DIRECTV EPG Overlay (Icon 4)
+            if (state.overlayMode == OverlayMode.EPG) {
+                DirectvEpgOverlay(
+                    channels = state.channels,
+                    epgData = state.epgData,
+                    nowMs = state.nowMs,
+                    windowStartMs = state.epgWindowStartMs,
+                    focusedChannelIndex = state.epgFocusedChannelIndex,
+                    focusedTimeCursorMs = state.epgFocusedTimeCursorMs,
+                    activeChannelIndex = state.currentChannelIndex,
+                    onTuneChannel = { idx -> viewModel.tuneToChannelIndex(idx, showBanner = true) },
+                    onCellClick = { chIdx, startMs -> viewModel.focusEpgCell(chIdx, startMs) },
                 )
             }
-        }
 
-        // 7. Late-90s DIRECTV EPG Overlay (Icon 4)
-        if (state.overlayMode == OverlayMode.EPG) {
-            DirectvEpgOverlay(
-                channels = state.channels,
-                epgData = state.epgData,
-                nowMs = state.nowMs,
-                windowStartMs = state.epgWindowStartMs,
-                focusedChannelIndex = state.epgFocusedChannelIndex,
-                focusedTimeCursorMs = state.epgFocusedTimeCursorMs,
-                activeChannelIndex = state.currentChannelIndex,
-                onTuneChannel = { idx -> viewModel.tuneToChannelIndex(idx, showBanner = true) },
-                onCellClick = { chIdx, startMs -> viewModel.focusEpgCell(chIdx, startMs) },
-            )
-        }
+            // 8. Late-90s DIRECTV Settings Overlay (Icon 5)
+            if (state.overlayMode == OverlayMode.SETTINGS || state.overlayMode == OverlayMode.LANGUAGE_DIALOG) {
+                val canReload = state.draftConfig.hasValidM3uSource() || state.config.hasValidM3uSource()
+                SettingsOverlay(
+                    config = state.draftConfig,
+                    activeLanguage = state.appLanguage,
+                    isLoading = state.isLoadingContent,
+                    statusMessage = state.statusMessage,
+                    errorMessage = state.errorMessage,
+                    canDismiss = state.channels.isNotEmpty(),
+                    canReload = canReload,
+                    onUpdateDraft = { viewModel.updateDraftConfig(it) },
+                    onPickM3uFile = onPickM3uFile,
+                    onPickXmltvFile = onPickXmltvFile,
+                    onSaveAndLoad = { viewModel.saveAndLoadConfig(it) },
+                    onLoadDemo = { viewModel.loadDemoQuick() },
+                    onReloadList = { viewModel.reloadCurrentList() },
+                    onOpenLanguageSelector = { viewModel.openLanguageDialog() },
+                    onDismiss = { viewModel.dismissSettings() },
+                )
+            }
 
-        // 8. Late-90s DIRECTV Settings Overlay (Icon 5)
-        if (state.overlayMode == OverlayMode.SETTINGS) {
-            SettingsOverlay(
-                config = state.draftConfig,
-                isLoading = state.isLoadingContent,
-                statusMessage = state.statusMessage,
-                errorMessage = state.errorMessage,
-                canDismiss = state.channels.isNotEmpty(),
-                onUpdateDraft = { viewModel.updateDraftConfig(it) },
-                onPickM3uFile = onPickM3uFile,
-                onPickXmltvFile = onPickXmltvFile,
-                onSaveAndLoad = { viewModel.saveAndLoadConfig(it) },
-                onLoadDemo = { viewModel.loadDemoQuick() },
-                onDismiss = { viewModel.dismissSettings() },
-            )
+            // 9. App Language Selector Popup (10 supported languages)
+            if (state.overlayMode == OverlayMode.LANGUAGE_DIALOG) {
+                val languageItems = AppLanguage.entries.map { lang ->
+                    TrackDialogItem(
+                        label = lang.nativeName,
+                        isCurrentlyActive = lang == state.appLanguage,
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(Color(0x88000000)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    TrackSelectorDialog(
+                        title = strings.languageDialogTitle,
+                        subtitle = strings.languageDialogSubtitle,
+                        items = languageItems,
+                        emptyMessage = "",
+                        focusedIndex = state.focusedDialogIndex,
+                        onSelectIndex = { idx -> viewModel.selectLanguageAt(idx) },
+                        onDismiss = { viewModel.closeLanguageDialog() },
+                    )
+                }
+            }
         }
     }
 }
@@ -235,6 +277,7 @@ fun MainScreen(
 private fun RetroSignalStatusBox(
     title: String,
     message: String,
+    hint: String,
     isError: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
@@ -265,7 +308,7 @@ private fun RetroSignalStatusBox(
             )
             Spacer(modifier = Modifier.height(6.dp))
             Text(
-                text = "[OK] Painel  •  [▲ ▼] Trocar Canal  •  [MENU] Configurações",
+                text = hint,
                 color = RetroColors.TextDark,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Bold,

@@ -1,42 +1,40 @@
 package com.retrotv.directiptv.ui.components
 
+import com.retrotv.directiptv.i18n.AppStrings
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
 object TimeFormatters {
-    private val ptBr = Locale("pt", "BR")
 
-    fun formatHourMinute(epochMs: Long): String {
-        val sdf = SimpleDateFormat("HH:mm", ptBr)
+    fun formatHourMinute(epochMs: Long, locale: Locale = Locale.getDefault()): String {
+        val sdf = SimpleDateFormat("HH:mm", locale)
         return sdf.format(Date(epochMs))
     }
 
     /**
-     * Matches exact late-90s DIRECTV Brasil date format from the reference screenshots:
-     * e.g. "sáb 20/04/02"
+     * Late-90s DIRECTV date format localized to the active app language, e.g. "sáb 20/04/02" or "Sat 20/04/02".
      */
-    fun formatDirectvDate(epochMs: Long): String {
-        val dayShort = SimpleDateFormat("EEE", ptBr)
+    fun formatDirectvDate(epochMs: Long, locale: Locale = Locale.getDefault()): String {
+        val dayShort = SimpleDateFormat("EEE", locale)
             .format(Date(epochMs))
             .replace(".", "")
-            .lowercase(ptBr)
-            .take(3)
-        val dateNum = SimpleDateFormat("dd/MM/yy", ptBr).format(Date(epochMs))
+            .take(4)
+        val dateNum = SimpleDateFormat("dd/MM/yy", locale).format(Date(epochMs))
         return "$dayShort $dateNum"
     }
 
-    fun formatEpgDayHeader(epochMs: Long): String {
-        val dayShort = SimpleDateFormat("EEE", ptBr)
+    fun formatEpgDayHeader(epochMs: Long, locale: Locale = Locale.getDefault()): String {
+        val dayShort = SimpleDateFormat("EEE", locale)
             .format(Date(epochMs))
             .replace(".", "")
-            .lowercase(ptBr)
-            .take(3)
-        val dateNum = SimpleDateFormat("dd/MM", ptBr).format(Date(epochMs))
+            .take(4)
+        val dateNum = SimpleDateFormat("dd/MM", locale).format(Date(epochMs))
         return "$dayShort $dateNum"
     }
 
-    fun formatTimeRange(startMs: Long, endMs: Long): String {
-        return "${formatHourMinute(startMs)} para ${formatHourMinute(endMs)}"
+    fun formatTimeRange(startMs: Long, endMs: Long, strings: AppStrings): String {
+        val locale = strings.language.locale
+        return "${formatHourMinute(startMs, locale)} ${strings.timeRangeSeparator} ${formatHourMinute(endMs, locale)}"
     }
 }

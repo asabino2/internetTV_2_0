@@ -23,6 +23,8 @@ data class AppConfig(
     val xmltvFileName: String = "",
     val lastChannelIndex: Int = 0,
     val hasCompletedInitialSetup: Boolean = false,
+    /** Empty string means auto-detect from device locale (falling back to English). */
+    val appLanguageCode: String = "",
 ) {
     fun hasValidM3uSource(): Boolean = when (m3uMode) {
         M3uSourceMode.DEMO -> true

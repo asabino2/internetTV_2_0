@@ -10,11 +10,16 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -22,6 +27,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.retrotv.directiptv.i18n.LocalAppStrings
 import com.retrotv.directiptv.ui.theme.RetroColors
 import com.retrotv.directiptv.ui.theme.directvRaisedBevel
 import com.retrotv.directiptv.ui.theme.directvSunkenBevel
@@ -32,7 +38,7 @@ data class TrackDialogItem(
 )
 
 /**
- * Late-1990s DIRECTV beveled popup dialog for selecting Audio or Subtitle languages.
+ * Late-1990s DIRECTV beveled popup dialog for selecting Audio, Subtitles, or App Language.
  */
 @Composable
 fun TrackSelectorDialog(
@@ -45,9 +51,18 @@ fun TrackSelectorDialog(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val strings = LocalAppStrings.current
+    val listState = rememberLazyListState()
+
+    LaunchedEffect(focusedIndex, items.size) {
+        if (items.isNotEmpty() && focusedIndex in items.indices) {
+            listState.animateScrollToItem(focusedIndex)
+        }
+    }
+
     Column(
         modifier = modifier
-            .widthIn(min = 420.dp, max = 560.dp)
+            .widthIn(min = 440.dp, max = 580.dp)
             .background(RetroColors.PanelGrey)
             .directvRaisedBevel(thickness = 3.dp)
             .padding(4.dp),
@@ -68,7 +83,7 @@ fun TrackSelectorDialog(
                 fontWeight = FontWeight.Bold,
             )
             Text(
-                text = "[VOLTAR] Fechar",
+                text = strings.backCloseShort,
                 color = RetroColors.TextMutedLight,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Medium,
@@ -105,15 +120,17 @@ fun TrackSelectorDialog(
                     )
                 }
             } else {
-                Column(
+                LazyColumn(
+                    state = listState,
                     modifier = Modifier
                         .fillMaxWidth()
+                        .heightIn(max = 360.dp)
                         .background(Color(0xFF6B737E))
                         .directvSunkenBevel(thickness = 2.dp)
                         .padding(6.dp),
                     verticalArrangement = Arrangement.spacedBy(5.dp),
                 ) {
-                    items.forEachIndexed { index, item ->
+                    itemsIndexed(items) { index, item ->
                         val isFocused = index == focusedIndex
                         Row(
                             modifier = Modifier
@@ -156,7 +173,7 @@ fun TrackSelectorDialog(
                             }
                             if (item.isCurrentlyActive) {
                                 Text(
-                                    text = "ATIVO",
+                                    text = strings.activeBadge,
                                     color = if (isFocused) RetroColors.DirectvNavyDark else RetroColors.FocusGoldBright,
                                     fontSize = 13.sp,
                                     fontWeight = FontWeight.ExtraBold,
@@ -169,7 +186,7 @@ fun TrackSelectorDialog(
 
             Spacer(modifier = Modifier.height(10.dp))
             Text(
-                text = "[▲ ▼] Navegar  •  [OK] Aplicar  •  [VOLTAR] Cancelar",
+                text = strings.dialogNavigationHint,
                 color = RetroColors.TextDark,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.SemiBold,

@@ -29,6 +29,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.retrotv.directiptv.i18n.LocalAppStrings
 import com.retrotv.directiptv.model.Channel
 import com.retrotv.directiptv.model.EpgData
 import com.retrotv.directiptv.model.Program
@@ -41,7 +42,7 @@ const val EPG_VISIBLE_SLOTS = 4
 const val EPG_WINDOW_DURATION_MS = EPG_SLOT_DURATION_MS * EPG_VISIBLE_SLOTS // 2 hours
 
 /**
- * Authentic late-1990s DIRECTV Electronic Program Guide (Guia de Programação).
+ * Authentic late-1990s DIRECTV Electronic Program Guide.
  */
 @Composable
 fun DirectvEpgOverlay(
@@ -56,6 +57,8 @@ fun DirectvEpgOverlay(
     onCellClick: (channelIdx: Int, programStartMs: Long) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val strings = LocalAppStrings.current
+    val locale = strings.language.locale
     val windowEndMs = windowStartMs + EPG_WINDOW_DURATION_MS
     val safeChannelIdx = focusedChannelIndex.coerceIn(0, (channels.size - 1).coerceAtLeast(0))
     val focusedChannel = channels.getOrNull(safeChannelIdx)
@@ -99,7 +102,7 @@ fun DirectvEpgOverlay(
                     )
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
-                        text = "Ca ${focusedChannel.number}  ${focusedChannel.callsign}",
+                        text = "${strings.channelPrefix} ${focusedChannel.number}  ${focusedChannel.callsign}",
                         color = RetroColors.TextBlack,
                         fontSize = 14.sp,
                         fontWeight = FontWeight.Bold,
@@ -113,7 +116,7 @@ fun DirectvEpgOverlay(
 
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = focusedProgram?.title ?: focusedChannel?.name ?: "Guia de Programação",
+                    text = focusedProgram?.title ?: focusedChannel?.name ?: strings.epgTitle,
                     color = RetroColors.TextBlack,
                     fontSize = 23.sp,
                     fontWeight = FontWeight.Bold,
@@ -127,22 +130,24 @@ fun DirectvEpgOverlay(
                 ) {
                     Text(
                         text = if (focusedProgram != null) {
-                            TimeFormatters.formatTimeRange(focusedProgram.startTimeMs, focusedProgram.endTimeMs)
+                            TimeFormatters.formatTimeRange(focusedProgram.startTimeMs, focusedProgram.endTimeMs, strings)
                         } else {
-                            "Programação indisponível"
+                            strings.epgScheduleUnavailable
                         },
                         color = RetroColors.DirectvNavyDark,
                         fontSize = 16.sp,
                         fontWeight = FontWeight.Bold,
                     )
                     Text(
-                        text = focusedProgram?.rating ?: "Não censurado",
+                        text = focusedProgram?.rating?.takeIf { it.isNotBlank() } ?: strings.unrated,
                         color = RetroColors.TextBlack,
                         fontSize = 15.sp,
                         fontWeight = FontWeight.SemiBold,
                     )
                     Text(
-                        text = focusedProgram?.category ?: focusedChannel?.groupTitle ?: "Família",
+                        text = focusedProgram?.category?.takeIf { it.isNotBlank() }
+                            ?: focusedChannel?.groupTitle
+                            ?: strings.defaultCategory,
                         color = RetroColors.TextBlack,
                         fontSize = 15.sp,
                         fontWeight = FontWeight.SemiBold,
@@ -150,8 +155,7 @@ fun DirectvEpgOverlay(
                 }
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
-                    text = focusedProgram?.description
-                        ?: "Selecione um canal e pressione OK para assistir imediatamente.",
+                    text = focusedProgram?.description ?: strings.epgSelectPrompt,
                     color = RetroColors.TextDark,
                     fontSize = 15.sp,
                     fontWeight = FontWeight.Medium,
@@ -172,7 +176,7 @@ fun DirectvEpgOverlay(
                         .padding(horizontal = 10.dp, vertical = 3.dp),
                 ) {
                     Text(
-                        text = if (epgData.isDummy) "GUIA EPG • DUMMY" else "GUIA DE PROGRAMAÇÃO",
+                        text = if (epgData.isDummy) strings.epgBadgeDummy else strings.epgBadgeStandard,
                         color = RetroColors.FocusGoldBright,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.ExtraBold,
@@ -180,13 +184,13 @@ fun DirectvEpgOverlay(
                 }
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
-                    text = TimeFormatters.formatHourMinute(nowMs),
+                    text = TimeFormatters.formatHourMinute(nowMs, locale),
                     color = RetroColors.TextBlack,
                     fontSize = 20.sp,
                     fontWeight = FontWeight.Bold,
                 )
                 Text(
-                    text = TimeFormatters.formatDirectvDate(nowMs),
+                    text = TimeFormatters.formatDirectvDate(nowMs, locale),
                     color = RetroColors.TextBlack,
                     fontSize = 15.sp,
                     fontWeight = FontWeight.SemiBold,
@@ -214,7 +218,7 @@ fun DirectvEpgOverlay(
                 contentAlignment = Alignment.CenterStart,
             ) {
                 Text(
-                    text = "◄ ${TimeFormatters.formatEpgDayHeader(windowStartMs)}",
+                    text = "◄ ${TimeFormatters.formatEpgDayHeader(windowStartMs, locale)}",
                     color = RetroColors.FocusGoldBright,
                     fontSize = 16.sp,
                     fontWeight = FontWeight.Bold,
@@ -238,7 +242,7 @@ fun DirectvEpgOverlay(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(
-                                text = TimeFormatters.formatHourMinute(slotMs),
+                                text = TimeFormatters.formatHourMinute(slotMs, locale),
                                 color = RetroColors.TextWhite,
                                 fontSize = 16.sp,
                                 fontWeight = FontWeight.Bold,
@@ -285,6 +289,7 @@ fun DirectvEpgOverlay(
                         isRowFocused = isRowFocused,
                         isCurrentlyTuned = isCurrentlyTuned,
                         focusedProgram = if (isRowFocused) focusedProgram else null,
+                        noGuideText = strings.epgNoGuideInfo,
                         onChannelClick = { onTuneChannel(index) },
                         onProgramClick = { prog ->
                             if (isRowFocused && prog == focusedProgram) {
@@ -311,13 +316,13 @@ fun DirectvEpgOverlay(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                text = "[▲ ▼] Mudar Canal    [◄ ►] Navegar Horário    [OK] Assistir Canal",
+                text = strings.epgLegendControls,
                 color = RetroColors.TextWhite,
                 fontSize = 14.sp,
                 fontWeight = FontWeight.SemiBold,
             )
             Text(
-                text = "[VOLTAR] Fechar Guia",
+                text = strings.epgLegendClose,
                 color = RetroColors.FocusGoldBright,
                 fontSize = 14.sp,
                 fontWeight = FontWeight.Bold,
@@ -336,6 +341,7 @@ private fun EpgChannelRow(
     isRowFocused: Boolean,
     isCurrentlyTuned: Boolean,
     focusedProgram: Program?,
+    noGuideText: String,
     onChannelClick: () -> Unit,
     onProgramClick: (Program) -> Unit,
 ) {
@@ -413,7 +419,7 @@ private fun EpgChannelRow(
                     contentAlignment = Alignment.CenterStart,
                 ) {
                     Text(
-                        text = "${channel.name} — Sem informações no guia",
+                        text = "${channel.name} — $noGuideText",
                         color = if (isRowFocused) RetroColors.TextBlack else RetroColors.TextMutedLight,
                         fontSize = 15.sp,
                         fontWeight = FontWeight.SemiBold,

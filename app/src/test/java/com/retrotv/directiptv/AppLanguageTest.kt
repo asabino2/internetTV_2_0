@@ -1,0 +1,46 @@
+package com.retrotv.directiptv
+
+import com.retrotv.directiptv.i18n.AppLanguage
+import com.retrotv.directiptv.i18n.AppStringsProvider
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.util.Locale
+
+class AppLanguageTest {
+
+    @Test
+    fun supportsAllTenRequestedLanguages() {
+        assertEquals(10, AppLanguage.entries.size)
+        val codes = AppLanguage.entries.map { it.code }.toSet()
+        assertEquals(
+            setOf("pt", "en", "es", "fr", "it", "pl", "tr", "zh", "ru", "uk"),
+            codes,
+        )
+        AppLanguage.entries.forEach { lang ->
+            val strings = AppStringsProvider.forLanguage(lang)
+            assertEquals(lang, strings.language)
+            assertTrue(strings.reloadListBtn.isNotBlank())
+            assertTrue(strings.languageDialogTitle.isNotBlank())
+        }
+    }
+
+    @Test
+    fun resolvesDeviceLocaleAndFallsBackToEnglishWhenUnsupported() {
+        assertEquals(AppLanguage.PORTUGUESE, AppLanguage.resolve("", Locale("pt", "BR")))
+        assertEquals(AppLanguage.POLISH, AppLanguage.resolve("", Locale("pl", "PL")))
+        assertEquals(AppLanguage.UKRAINIAN, AppLanguage.resolve("", Locale("uk", "UA")))
+        assertEquals(AppLanguage.CHINESE, AppLanguage.resolve("", Locale.SIMPLIFIED_CHINESE))
+
+        // Unsupported locales must fall back to English
+        assertEquals(AppLanguage.ENGLISH, AppLanguage.resolve("", Locale.JAPANESE))
+        assertEquals(AppLanguage.ENGLISH, AppLanguage.resolve("", Locale.GERMAN))
+        assertEquals(AppLanguage.ENGLISH, AppLanguage.resolve("", Locale("ar", "SA")))
+    }
+
+    @Test
+    fun explicitSavedLanguageOverridesDeviceLocale() {
+        assertEquals(AppLanguage.TURKISH, AppLanguage.resolve("tr", Locale("pt", "BR")))
+        assertEquals(AppLanguage.RUSSIAN, AppLanguage.resolve("ru", Locale.US))
+    }
+}

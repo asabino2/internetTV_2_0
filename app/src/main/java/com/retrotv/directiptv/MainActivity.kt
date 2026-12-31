@@ -52,17 +52,13 @@ class MainActivity : ComponentActivity() {
                 onPickM3uFile = {
                     runCatching { pickM3uLauncher.launch(arrayOf("*/*")) }
                         .onFailure {
-                            viewModel.reportError(
-                                "Seletor de arquivos não disponível nesta TV. Digite o caminho local ou use URL."
-                            )
+                            viewModel.reportFilePickerUnavailable(isM3u = true)
                         }
                 },
                 onPickXmltvFile = {
                     runCatching { pickXmltvLauncher.launch(arrayOf("*/*")) }
                         .onFailure {
-                            viewModel.reportError(
-                                "Seletor de arquivos não disponível nesta TV. Digite o caminho local ou use URL/Dummy."
-                            )
+                            viewModel.reportFilePickerUnavailable(isM3u = false)
                         }
                 },
             )
