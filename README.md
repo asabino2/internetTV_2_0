@@ -106,6 +106,17 @@ app/src/main/java/com/retrotv/directiptv/
 
 ---
 
+## Screenshots
+<img width="3840" height="2160" alt="Internet TV 2 0_20261231_142520" src="https://github.com/user-attachments/assets/3aab8034-eb58-42a5-b1b9-f620177ed510" />
+
+<img width="3840" height="2160" alt="Internet TV 2 0_20261231_142533" src="https://github.com/user-attachments/assets/2c1113c1-b49e-4fd9-9cb3-38da3a9513d6" />
+
+<img width="1920" height="1080" alt="Internet TV 2 0_20261231_142603" src="https://github.com/user-attachments/assets/87b76d27-cad0-4e0e-8b7e-aeddd27d0f2f" />
+
+
+
+
+
 ## Building & Installing
 
 ### Prerequisites
