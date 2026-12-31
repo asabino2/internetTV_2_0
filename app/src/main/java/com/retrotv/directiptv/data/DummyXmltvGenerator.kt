@@ -251,15 +251,15 @@ object DummyXmltvGenerator {
         val dummyFallback = generateEpgData(missingChannels, baseTimeMs)
         val mergedPrograms = realEpg.programsByChannelKey.toMutableMap()
         dummyFallback.programsByChannelKey.forEach { (k, v) ->
-            mergedPrograms.putIfAbsent(k, v)
+            if (!mergedPrograms.containsKey(k)) mergedPrograms[k] = v
         }
         val mergedNames = realEpg.channelNameToKey.toMutableMap()
         dummyFallback.channelNameToKey.forEach { (k, v) ->
-            mergedNames.putIfAbsent(k, v)
+            if (!mergedNames.containsKey(k)) mergedNames[k] = v
         }
         val mergedLogos = realEpg.channelLogos.toMutableMap()
         dummyFallback.channelLogos.forEach { (k, v) ->
-            mergedLogos.putIfAbsent(k, v)
+            if (!mergedLogos.containsKey(k)) mergedLogos[k] = v
         }
 
         return EpgData(

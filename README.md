@@ -69,7 +69,7 @@ Built with **Kotlin**, **Jetpack Compose**, and **AndroidX Media3 (ExoPlayer)**,
 
 ## Tech Stack & Project Structure
 
-- **Platform**: Android TV (`minSdk 24`, `targetSdk 35`, `compileSdk 35`, Leanback Launcher enabled)
+- **Platform**: Android TV (`minSdk 21`, `targetSdk 34`, `compileSdk 35`, Leanback Launcher enabled)
 - **Language**: Kotlin 2.2
 - **UI**: Jetpack Compose + custom 3D-beveled retro OSD components & Canvas icons
 - **Playback**: AndroidX Media3 ExoPlayer (`HLS`, `DASH`, `RTSP`, `MPEG-TS`, `MP4` via OkHttpDataSource)

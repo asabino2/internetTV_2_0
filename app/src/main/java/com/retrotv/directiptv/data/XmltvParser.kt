@@ -66,8 +66,8 @@ object XmltvParser {
                     "icon" -> {
                         val chId = currentChannelId
                         val src = attributes?.getValue("src")?.trim()
-                        if (!chId.isNullOrEmpty() && !src.isNullOrBlank()) {
-                            channelLogos.putIfAbsent(chId, src)
+                        if (!chId.isNullOrEmpty() && !src.isNullOrBlank() && !channelLogos.containsKey(chId)) {
+                            channelLogos[chId] = src
                         }
                     }
 
