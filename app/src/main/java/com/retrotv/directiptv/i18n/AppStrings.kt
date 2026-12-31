@@ -16,11 +16,12 @@ data class AppStrings(
     val statusOn: String,
     val statusOff: String,
     val bannerExpandedHint: String,
-    // 6 Banner Action Icons
+    // 7 Banner Action Icons
     val iconInfo: String,
     val iconStats: String,
     val iconAudio: String,
     val iconSubtitle: String,
+    val iconTeletext: String,
     val iconEpg: String,
     val iconSettings: String,
     // Audio & Subtitle Dialogs
@@ -137,6 +138,17 @@ data class AppStrings(
     val metadataSongLabel: String,
     val metadataArtistLabel: String,
     val metadataAlbumLabel: String,
+    // v0.1.0 DVB Teletext
+    val teletextIndexBtn: String,
+    val teletextHoldBtn: String,
+    val teletextRevealBtn: String,
+    val teletextMixBtn: String,
+    val teletextZoomBtn: String,
+    val teletextExitBtn: String,
+    val teletextHintShort: String,
+    val teletextKeypadTitle: String,
+    val teletextSearchingTemplate: String,
+    val teletextCachedCountTemplate: String,
 ) {
     fun formatChannelSubtitle(channelNumber: Int?, channelName: String): String =
         "$channelPrefix ${channelNumber ?: ""} — $channelName"
@@ -147,6 +159,8 @@ data class AppStrings(
     fun formatChannelsFound(count: Int): String = channelsFoundLoadingEpg.replace("{count}", count.toString())
     fun formatChannelsReady(count: Int, epgTag: String): String =
         channelsReadyStatus.replace("{count}", count.toString()).replace("{epg}", epgTag)
+    fun formatTeletextSearching(page: Int): String = teletextSearchingTemplate.replace("{page}", page.toString())
+    fun formatTeletextCachedCount(count: Int): String = teletextCachedCountTemplate.replace("{count}", count.toString())
 }
 
 val LocalAppStrings = staticCompositionLocalOf<AppStrings> {
@@ -185,6 +199,7 @@ object AppStringsProvider {
         iconStats = "Estatísticas",
         iconAudio = "Idioma do áudio",
         iconSubtitle = "Legendas",
+        iconTeletext = "Teletexto",
         iconEpg = "Guia EPG",
         iconSettings = "Configurações",
         audioDialogTitle = "IDIOMA DO ÁUDIO",
@@ -294,6 +309,16 @@ object AppStringsProvider {
         metadataSongLabel = "Música",
         metadataArtistLabel = "Autor",
         metadataAlbumLabel = "Álbum",
+        teletextIndexBtn = "Índice",
+        teletextHoldBtn = "Pausar",
+        teletextRevealBtn = "Revelar",
+        teletextMixBtn = "Mix TV",
+        teletextZoomBtn = "Zoom",
+        teletextExitBtn = "Sair",
+        teletextHintShort = "[▲▼] Pág • [0-9]",
+        teletextKeypadTitle = "IR PARA PÁGINA (100-899)",
+        teletextSearchingTemplate = "AGUARDANDO PÁGINA {page}...",
+        teletextCachedCountTemplate = "{count} páginas em cache",
     )
 
     private fun english() = AppStrings(
@@ -313,6 +338,7 @@ object AppStringsProvider {
         iconStats = "Stream stats",
         iconAudio = "Audio language",
         iconSubtitle = "Subtitles",
+        iconTeletext = "Teletext",
         iconEpg = "EPG Guide",
         iconSettings = "Settings",
         audioDialogTitle = "AUDIO LANGUAGE",
@@ -422,6 +448,16 @@ object AppStringsProvider {
         metadataSongLabel = "Track",
         metadataArtistLabel = "Artist",
         metadataAlbumLabel = "Album",
+        teletextIndexBtn = "Index",
+        teletextHoldBtn = "Hold",
+        teletextRevealBtn = "Reveal",
+        teletextMixBtn = "Mix TV",
+        teletextZoomBtn = "Zoom",
+        teletextExitBtn = "Exit",
+        teletextHintShort = "[▲▼] Page • [0-9]",
+        teletextKeypadTitle = "GO TO PAGE (100-899)",
+        teletextSearchingTemplate = "WAITING FOR PAGE {page}...",
+        teletextCachedCountTemplate = "{count} pages cached",
     )
 
     private fun spanish() = AppStrings(
@@ -441,6 +477,7 @@ object AppStringsProvider {
         iconStats = "Estadísticas",
         iconAudio = "Idioma de audio",
         iconSubtitle = "Subtítulos",
+        iconTeletext = "Teletexto",
         iconEpg = "Guía EPG",
         iconSettings = "Configuración",
         audioDialogTitle = "IDIOMA DE AUDIO",
@@ -550,6 +587,16 @@ object AppStringsProvider {
         metadataSongLabel = "Canción",
         metadataArtistLabel = "Artista",
         metadataAlbumLabel = "Álbum",
+        teletextIndexBtn = "Índice",
+        teletextHoldBtn = "Pausa",
+        teletextRevealBtn = "Revelar",
+        teletextMixBtn = "Mix TV",
+        teletextZoomBtn = "Zoom",
+        teletextExitBtn = "Salir",
+        teletextHintShort = "[▲▼] Pág • [0-9]",
+        teletextKeypadTitle = "IR A PÁGINA (100-899)",
+        teletextSearchingTemplate = "BUSCANDO PÁGINA {page}...",
+        teletextCachedCountTemplate = "{count} páginas en caché",
     )
 
     private fun french() = AppStrings(
@@ -569,6 +616,7 @@ object AppStringsProvider {
         iconStats = "Statistiques",
         iconAudio = "Langue audio",
         iconSubtitle = "Sous-titres",
+        iconTeletext = "Télétexte",
         iconEpg = "Guide EPG",
         iconSettings = "Paramètres",
         audioDialogTitle = "LANGUE AUDIO",
@@ -678,6 +726,16 @@ object AppStringsProvider {
         metadataSongLabel = "Titre",
         metadataArtistLabel = "Artiste",
         metadataAlbumLabel = "Album",
+        teletextIndexBtn = "Index",
+        teletextHoldBtn = "Gel",
+        teletextRevealBtn = "Révéler",
+        teletextMixBtn = "Mix TV",
+        teletextZoomBtn = "Zoom",
+        teletextExitBtn = "Quitter",
+        teletextHintShort = "[▲▼] Page • [0-9]",
+        teletextKeypadTitle = "ALLER À LA PAGE (100-899)",
+        teletextSearchingTemplate = "RECHERCHE PAGE {page}...",
+        teletextCachedCountTemplate = "{count} pages en cache",
     )
 
     private fun italian() = AppStrings(
@@ -697,6 +755,7 @@ object AppStringsProvider {
         iconStats = "Statistiche",
         iconAudio = "Lingua audio",
         iconSubtitle = "Sottotitoli",
+        iconTeletext = "Televideo",
         iconEpg = "Guida EPG",
         iconSettings = "Impostazioni",
         audioDialogTitle = "LINGUA AUDIO",
@@ -806,6 +865,16 @@ object AppStringsProvider {
         metadataSongLabel = "Brano",
         metadataArtistLabel = "Artista",
         metadataAlbumLabel = "Album",
+        teletextIndexBtn = "Indice",
+        teletextHoldBtn = "Blocca",
+        teletextRevealBtn = "Rivela",
+        teletextMixBtn = "Mix TV",
+        teletextZoomBtn = "Zoom",
+        teletextExitBtn = "Esci",
+        teletextHintShort = "[▲▼] Pag • [0-9]",
+        teletextKeypadTitle = "VAI A PAGINA (100-899)",
+        teletextSearchingTemplate = "RICERCA PAGINA {page}...",
+        teletextCachedCountTemplate = "{count} pagine in cache",
     )
 
     private fun polish() = AppStrings(
@@ -825,6 +894,7 @@ object AppStringsProvider {
         iconStats = "Statystyki",
         iconAudio = "Język audio",
         iconSubtitle = "Napisy",
+        iconTeletext = "Teletekst",
         iconEpg = "Przewodnik EPG",
         iconSettings = "Ustawienia",
         audioDialogTitle = "JĘZYK AUDIO",
@@ -934,6 +1004,16 @@ object AppStringsProvider {
         metadataSongLabel = "Utwór",
         metadataArtistLabel = "Wykonawca",
         metadataAlbumLabel = "Album",
+        teletextIndexBtn = "Indeks",
+        teletextHoldBtn = "Stop",
+        teletextRevealBtn = "Odkryj",
+        teletextMixBtn = "Mix TV",
+        teletextZoomBtn = "Zoom",
+        teletextExitBtn = "Wyjdź",
+        teletextHintShort = "[▲▼] Str • [0-9]",
+        teletextKeypadTitle = "PRZEJDŹ DO STRONY (100-899)",
+        teletextSearchingTemplate = "SZUKANIE STRONY {page}...",
+        teletextCachedCountTemplate = "{count} stron w pamięci",
     )
 
     private fun turkish() = AppStrings(
@@ -953,6 +1033,7 @@ object AppStringsProvider {
         iconStats = "İstatistikler",
         iconAudio = "Ses dili",
         iconSubtitle = "Altyazılar",
+        iconTeletext = "Teletekst",
         iconEpg = "EPG Rehberi",
         iconSettings = "Ayarlar",
         audioDialogTitle = "SES DİLİ",
@@ -1062,6 +1143,16 @@ object AppStringsProvider {
         metadataSongLabel = "Şarkı",
         metadataArtistLabel = "Sanatçı",
         metadataAlbumLabel = "Albüm",
+        teletextIndexBtn = "Dizin",
+        teletextHoldBtn = "Duraklat",
+        teletextRevealBtn = "Göster",
+        teletextMixBtn = "TV Mix",
+        teletextZoomBtn = "Yakınlaştır",
+        teletextExitBtn = "Çıkış",
+        teletextHintShort = "[▲▼] Sayfa • [0-9]",
+        teletextKeypadTitle = "SAYFAYA GİT (100-899)",
+        teletextSearchingTemplate = "SAYFA {page} ARANIYOR...",
+        teletextCachedCountTemplate = "{count} sayfa önbellekte",
     )
 
     private fun chinese() = AppStrings(
@@ -1081,6 +1172,7 @@ object AppStringsProvider {
         iconStats = "流统计",
         iconAudio = "音频语言",
         iconSubtitle = "字幕语言",
+        iconTeletext = "图文电视",
         iconEpg = "节目指南 EPG",
         iconSettings = "系统设置",
         audioDialogTitle = "音频语言",
@@ -1190,6 +1282,16 @@ object AppStringsProvider {
         metadataSongLabel = "曲目",
         metadataArtistLabel = "艺术家",
         metadataAlbumLabel = "专辑",
+        teletextIndexBtn = "目录",
+        teletextHoldBtn = "暂停",
+        teletextRevealBtn = "显示隐藏",
+        teletextMixBtn = "混合",
+        teletextZoomBtn = "缩放",
+        teletextExitBtn = "退出",
+        teletextHintShort = "[▲▼] 翻页 • [0-9]",
+        teletextKeypadTitle = "跳转到页面 (100-899)",
+        teletextSearchingTemplate = "正在等待第 {page} 页...",
+        teletextCachedCountTemplate = "已缓存 {count} 页",
     )
 
     private fun russian() = AppStrings(
@@ -1209,6 +1311,7 @@ object AppStringsProvider {
         iconStats = "Статистика",
         iconAudio = "Язык аудио",
         iconSubtitle = "Субтитры",
+        iconTeletext = "Телетекст",
         iconEpg = "Телегид EPG",
         iconSettings = "Настройки",
         audioDialogTitle = "ЯЗЫК АУДИО",
@@ -1318,6 +1421,16 @@ object AppStringsProvider {
         metadataSongLabel = "Трек",
         metadataArtistLabel = "Исполнитель",
         metadataAlbumLabel = "Альбом",
+        teletextIndexBtn = "Индекс",
+        teletextHoldBtn = "Стоп",
+        teletextRevealBtn = "Показать",
+        teletextMixBtn = "ТВ Микс",
+        teletextZoomBtn = "Зум",
+        teletextExitBtn = "Выход",
+        teletextHintShort = "[▲▼] Стр • [0-9]",
+        teletextKeypadTitle = "ПЕРЕЙТИ НА СТРАНИЦУ (100-899)",
+        teletextSearchingTemplate = "ПОИСК СТРАНИЦЫ {page}...",
+        teletextCachedCountTemplate = "В кэше страниц: {count}",
     )
 
     private fun ukrainian() = AppStrings(
@@ -1337,6 +1450,7 @@ object AppStringsProvider {
         iconStats = "Статистика",
         iconAudio = "Мова аудіо",
         iconSubtitle = "Субтитри",
+        iconTeletext = "Телетекст",
         iconEpg = "Телегід EPG",
         iconSettings = "Налаштування",
         audioDialogTitle = "МОВА АУДІО",
@@ -1446,5 +1560,15 @@ object AppStringsProvider {
         metadataSongLabel = "Трек",
         metadataArtistLabel = "Виконавець",
         metadataAlbumLabel = "Альбом",
+        teletextIndexBtn = "Індекс",
+        teletextHoldBtn = "Стоп",
+        teletextRevealBtn = "Показати",
+        teletextMixBtn = "ТБ Мікс",
+        teletextZoomBtn = "Зум",
+        teletextExitBtn = "Вихід",
+        teletextHintShort = "[▲▼] Стор • [0-9]",
+        teletextKeypadTitle = "ПЕРЕЙТИ НА СТОРІНКУ (100-899)",
+        teletextSearchingTemplate = "ПОШУК СТОРІНКИ {page}...",
+        teletextCachedCountTemplate = "У кеші сторінок: {count}",
     )
 }

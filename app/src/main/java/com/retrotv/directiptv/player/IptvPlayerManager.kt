@@ -67,6 +67,9 @@ import com.retrotv.directiptv.model.MetadataEntryStats
 import com.retrotv.directiptv.model.StreamStats
 import com.retrotv.directiptv.model.SubtitleTrackOption
 import com.retrotv.directiptv.model.SubtitleTrackStatsInfo
+import com.retrotv.directiptv.teletext.EbuTeletextEngine
+import com.retrotv.directiptv.teletext.TeletextSniffingDataSourceFactory
+import com.retrotv.directiptv.teletext.TeletextUiSnapshot
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -196,6 +199,9 @@ class IptvPlayerManager(
     )
     val state: StateFlow<PlayerStateSnapshot> = _state.asStateFlow()
 
+    val teletextEngine = EbuTeletextEngine()
+    val teletextState: StateFlow<TeletextUiSnapshot> = teletextEngine.snapshot
+
     // Dedicated playback OkHttpClient with responsive timeouts so offline streams fail promptly
     private val playbackHttpClient: OkHttpClient = okHttpClient.newBuilder()
         .connectTimeout(10, TimeUnit.SECONDS)
@@ -206,7 +212,8 @@ class IptvPlayerManager(
         .setUserAgent(ContentLoader.DEFAULT_USER_AGENT)
         .setTransferListener(transferListener)
 
-    private val dataSourceFactory = DefaultDataSource.Factory(context, okHttpDataSourceFactory)
+    private val baseDataSourceFactory = DefaultDataSource.Factory(context, okHttpDataSourceFactory)
+    private val dataSourceFactory = TeletextSniffingDataSourceFactory(baseDataSourceFactory, teletextEngine)
 
     // Custom HLS extractor wrapper: treats empty muxedCaptionFormats (e.g. broken CLOSED-CAPTIONS=NONE)
     // the same as missing declarations so embedded CEA-608/708 SEI captions in .ts segments are always exposed.
@@ -445,6 +452,7 @@ class IptvPlayerManager(
         currentVideoSize = VideoSize.UNKNOWN
         icyBitrateBps = -1
         collectedStreamMetadata.clear()
+        teletextEngine.resetForNewChannel()
         synchronized(transferLock) { transferSamples.clear() }
         cancelTuningTimeout()
         cancelReconnect()
@@ -532,6 +540,7 @@ class IptvPlayerManager(
         currentVideoSize = VideoSize.UNKNOWN
         icyBitrateBps = -1
         collectedStreamMetadata.clear()
+        teletextEngine.resetForNewChannel()
         synchronized(transferLock) { transferSamples.clear() }
         cancelTuningTimeout()
         cancelReconnect()
@@ -556,6 +565,7 @@ class IptvPlayerManager(
         currentChannel = null
         isAutoReconnecting = false
         reconnectAttempt = 0
+        teletextEngine.resetForNewChannel()
         cancelTuningTimeout()
         cancelReconnect()
         player.removeListener(listener)
@@ -1009,6 +1019,19 @@ class IptvPlayerManager(
                     }
                 }
             }
+        }
+
+        val ttSnap = teletextEngine.snapshot.value
+        if (ttSnap.hasTeletext) {
+            val ttInfo = buildString {
+                append("ETSI EN 300 472 (p.${ttSnap.initialPage}")
+                ttSnap.languageCode?.takeIf { it.isNotBlank() }?.let { append(", $it") }
+                if (ttSnap.availablePageNumbers.isNotEmpty()) {
+                    append(", ${ttSnap.availablePageNumbers.size} pages")
+                }
+                append(")")
+            }
+            mergedMetadata.putIfAbsent("DVB Teletext", ttInfo)
         }
 
         val metadataEntryList = mergedMetadata.entries.map { (k, v) ->

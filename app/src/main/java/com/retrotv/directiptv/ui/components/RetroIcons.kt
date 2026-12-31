@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -30,6 +31,7 @@ enum class BannerActionIcon {
     STATS,
     AUDIO,
     SUBTITLE,
+    TELETEXT,
     EPG,
     SETTINGS;
 
@@ -38,6 +40,7 @@ enum class BannerActionIcon {
         STATS -> strings.iconStats
         AUDIO -> strings.iconAudio
         SUBTITLE -> strings.iconSubtitle
+        TELETEXT -> strings.iconTeletext
         EPG -> strings.iconEpg
         SETTINGS -> strings.iconSettings
     }
@@ -51,11 +54,13 @@ fun DirectvIconButtonTile(
     icon: BannerActionIcon,
     focused: Boolean,
     active: Boolean = false,
-    width: Dp = 54.dp,
+    enabled: Boolean = true,
+    width: Dp = 52.dp,
     height: Dp = 46.dp,
     modifier: Modifier = Modifier,
 ) {
     val bgColor = when {
+        !enabled -> Color(0xFF666D76)
         focused -> RetroColors.FocusGold
         active -> Color(0xFF456D9E)
         else -> Color(0xFF7B838E)
@@ -64,7 +69,7 @@ fun DirectvIconButtonTile(
     val outerModifier = modifier
         .size(width = width, height = height)
         .then(
-            if (focused) {
+            if (focused && enabled) {
                 Modifier.border(2.5.dp, RetroColors.FocusGoldBright)
             } else {
                 Modifier
@@ -72,7 +77,13 @@ fun DirectvIconButtonTile(
         )
         .background(bgColor)
         .then(
-            if (active && !focused) {
+            if (!enabled) {
+                Modifier.directvSunkenBevel(
+                    thickness = 1.5.dp,
+                    darkColor = Color(0xFF434A54),
+                    lightColor = Color(0xFF8B929C),
+                )
+            } else if (active && !focused) {
                 Modifier.directvSunkenBevel(thickness = 2.dp)
             } else {
                 Modifier.directvRaisedBevel(
@@ -87,13 +98,17 @@ fun DirectvIconButtonTile(
         modifier = outerModifier,
         contentAlignment = Alignment.Center,
     ) {
+        val iconModifier = Modifier
+            .size(34.dp, 30.dp)
+            .alpha(if (enabled) 1f else 0.34f)
         when (icon) {
-            BannerActionIcon.INFO -> RetroInfoIcon(Modifier.size(34.dp, 30.dp))
-            BannerActionIcon.STATS -> RetroStatsMeterIcon(Modifier.size(34.dp, 30.dp))
-            BannerActionIcon.AUDIO -> RetroAudioIcon(Modifier.size(34.dp, 30.dp))
-            BannerActionIcon.SUBTITLE -> RetroSubtitleCubeIcon(Modifier.size(34.dp, 30.dp))
-            BannerActionIcon.EPG -> RetroEpgGridIcon(Modifier.size(34.dp, 30.dp))
-            BannerActionIcon.SETTINGS -> RetroSettingsBoxIcon(Modifier.size(34.dp, 30.dp))
+            BannerActionIcon.INFO -> RetroInfoIcon(iconModifier)
+            BannerActionIcon.STATS -> RetroStatsMeterIcon(iconModifier)
+            BannerActionIcon.AUDIO -> RetroAudioIcon(iconModifier)
+            BannerActionIcon.SUBTITLE -> RetroSubtitleCubeIcon(iconModifier)
+            BannerActionIcon.TELETEXT -> RetroTeletextIcon(iconModifier)
+            BannerActionIcon.EPG -> RetroEpgGridIcon(iconModifier)
+            BannerActionIcon.SETTINGS -> RetroSettingsBoxIcon(iconModifier)
         }
     }
 }
@@ -270,7 +285,49 @@ private fun RetroSubtitleCubeIcon(modifier: Modifier = Modifier) {
 }
 
 /**
- * Icon 4: Classic DIRECTV EPG Guide grid icon.
+ * Icon 5: Classic TV Teletext screen icon (black CRT lines + Red/Green/Yellow/Blue Fastext bars).
+ */
+@Composable
+private fun RetroTeletextIcon(modifier: Modifier = Modifier) {
+    Canvas(modifier = modifier) {
+        val w = size.width
+        val h = size.height
+        // Dark CRT frame
+        drawRect(Color(0xFF0B0E14), Offset(1f, 1f), Size(w - 2f, h - 2f))
+        drawRect(Color(0xFF4F5A6A), Offset(1f, 1f), Size(w - 2f, h - 2f), style = Stroke(1.3f))
+        // Top teletext header bar (yellow page number block + cyan title)
+        drawRect(Color(0xFFFFEE20), Offset(3.5f, 3.5f), Size(w * 0.25f, h * 0.14f))
+        drawRect(Color(0xFF20F0F8), Offset(w * 0.34f, 3.5f), Size(w * 0.56f, h * 0.14f))
+        // Classic horizontal text lines
+        val lineYs = listOf(0.32f, 0.48f, 0.64f)
+        val lineWidths = listOf(0.78f, 0.64f, 0.72f)
+        lineYs.forEachIndexed { idx, yFrac ->
+            drawRect(
+                color = if (idx == 0) Color(0xFFF4F7FA) else Color(0xFFC5D0DE),
+                topLeft = Offset(3.5f, h * yFrac),
+                size = Size((w - 7f) * lineWidths[idx], h * 0.09f),
+            )
+        }
+        // Bottom 4 Fastext RGBY color bars
+        val barColors = listOf(
+            Color(0xFFFF2424),
+            Color(0xFF18E830),
+            Color(0xFFFFEE20),
+            Color(0xFF2E6BFF),
+        )
+        val segW = (w - 9f) / 4f
+        barColors.forEachIndexed { idx, c ->
+            drawRect(
+                color = c,
+                topLeft = Offset(3f + idx * (segW + 1f), h * 0.80f),
+                size = Size(segW, h * 0.13f),
+            )
+        }
+    }
+}
+
+/**
+ * Icon 6: Classic DIRECTV EPG Guide grid icon.
  */
 @Composable
 private fun RetroEpgGridIcon(modifier: Modifier = Modifier) {

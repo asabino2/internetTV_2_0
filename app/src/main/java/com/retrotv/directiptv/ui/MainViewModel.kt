@@ -20,9 +20,11 @@ import com.retrotv.directiptv.model.M3uSourceMode
 import com.retrotv.directiptv.model.XmltvSourceMode
 import com.retrotv.directiptv.player.IptvPlayerManager
 import com.retrotv.directiptv.player.PlayerStateSnapshot
+import com.retrotv.directiptv.teletext.TeletextUiSnapshot
 import com.retrotv.directiptv.ui.components.BannerActionIcon
 import com.retrotv.directiptv.ui.components.EPG_SLOT_DURATION_MS
 import com.retrotv.directiptv.ui.components.EPG_WINDOW_DURATION_MS
+import com.retrotv.directiptv.ui.components.TeletextToolbarAction
 import com.retrotv.directiptv.ui.components.findProgramAtCursor
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -42,6 +44,7 @@ enum class OverlayMode {
     AUDIO_DIALOG,
     SUBTITLE_DIALOG,
     STATS_DIALOG,
+    TELETEXT,
     EPG,
     SETTINGS,
     LANGUAGE_DIALOG,
@@ -68,6 +71,10 @@ data class MainUiState(
     val errorMessage: String? = null,
     val channelDigitBuffer: String = "",
     val playerState: PlayerStateSnapshot = PlayerStateSnapshot(),
+    val teletextState: TeletextUiSnapshot = TeletextUiSnapshot(),
+    val focusedTeletextToolbarIndex: Int = 0,
+    val isTeletextKeypadOpen: Boolean = false,
+    val focusedTeletextKeypadIndex: Int = 0,
 ) {
     val currentChannel: Channel?
         get() = channels.getOrNull(currentChannelIndex)
@@ -101,6 +108,25 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             playerManager.state.collect { snapshot ->
                 _uiState.update { it.copy(playerState = snapshot) }
+            }
+        }
+
+        // Observe DVB Teletext engine state
+        viewModelScope.launch {
+            playerManager.teletextState.collect { ttSnap ->
+                _uiState.update { state ->
+                    val safeIconIdx = if (!ttSnap.hasTeletext &&
+                        state.focusedBannerIconIndex == BannerActionIcon.TELETEXT.ordinal
+                    ) {
+                        0
+                    } else {
+                        state.focusedBannerIconIndex
+                    }
+                    state.copy(
+                        teletextState = ttSnap,
+                        focusedBannerIconIndex = safeIconIdx,
+                    )
+                }
             }
         }
 
@@ -474,6 +500,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 }
             }
 
+            BannerActionIcon.TELETEXT -> {
+                if (_uiState.value.teletextState.hasTeletext) {
+                    openTeletext()
+                }
+            }
+
             BannerActionIcon.EPG -> {
                 openEpg()
             }
@@ -534,6 +566,74 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _uiState.update { it.copy(overlayMode = OverlayMode.STATS_DIALOG) }
     }
 
+    fun openTeletext() {
+        if (!_uiState.value.teletextState.hasTeletext) return
+        cancelBannerAutoHide()
+        playerManager.teletextEngine.setViewerOpen(true)
+        _uiState.update {
+            it.copy(
+                overlayMode = OverlayMode.TELETEXT,
+                isInfoExpanded = false,
+                focusedTeletextToolbarIndex = 0,
+                isTeletextKeypadOpen = false,
+                focusedTeletextKeypadIndex = 0,
+            )
+        }
+    }
+
+    fun closeTeletext() {
+        playerManager.teletextEngine.setViewerOpen(false)
+        _uiState.update {
+            it.copy(
+                overlayMode = OverlayMode.NONE,
+                isTeletextKeypadOpen = false,
+            )
+        }
+    }
+
+    fun closeTeletextKeypad() {
+        _uiState.update { it.copy(isTeletextKeypadOpen = false) }
+    }
+
+    fun onTeletextKeypadDigit(digit: Int) {
+        if (digit < 0) {
+            playerManager.teletextEngine.clearDigitBuffer()
+            return
+        }
+        val wasTwoDigits = _uiState.value.teletextState.digitBuffer.length == 2
+        playerManager.teletextEngine.inputDigit(digit)
+        if (wasTwoDigits) {
+            _uiState.update { it.copy(isTeletextKeypadOpen = false) }
+        }
+    }
+
+    fun executeTeletextToolbarAction(action: TeletextToolbarAction) {
+        _uiState.update { it.copy(focusedTeletextToolbarIndex = action.ordinal) }
+        val engine = playerManager.teletextEngine
+        when (action) {
+            TeletextToolbarAction.FASTEXT_RED -> engine.activateFastext(0)
+            TeletextToolbarAction.FASTEXT_GREEN -> engine.activateFastext(1)
+            TeletextToolbarAction.FASTEXT_YELLOW -> engine.activateFastext(2)
+            TeletextToolbarAction.FASTEXT_BLUE -> engine.activateFastext(3)
+            TeletextToolbarAction.KEYPAD -> {
+                _uiState.update {
+                    it.copy(
+                        isTeletextKeypadOpen = !it.isTeletextKeypadOpen,
+                        focusedTeletextKeypadIndex = 0,
+                    )
+                }
+            }
+            TeletextToolbarAction.INDEX -> engine.goToIndex()
+            TeletextToolbarAction.SUBPAGE_PREV -> engine.stepSubpage(-1)
+            TeletextToolbarAction.SUBPAGE_NEXT -> engine.stepSubpage(+1)
+            TeletextToolbarAction.HOLD -> engine.toggleHold()
+            TeletextToolbarAction.REVEAL -> engine.toggleReveal()
+            TeletextToolbarAction.MIX -> engine.toggleTransparentMix()
+            TeletextToolbarAction.ZOOM -> engine.cycleZoomMode()
+            TeletextToolbarAction.CLOSE -> closeTeletext()
+        }
+    }
+
     fun closeSubDialogToBanner() {
         _uiState.update { it.copy(overlayMode = OverlayMode.BANNER) }
         scheduleBannerAutoHide(10000L)
@@ -577,6 +677,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             OverlayMode.AUDIO_DIALOG -> handleKeyInAudioDialog(keyCode)
             OverlayMode.SUBTITLE_DIALOG -> handleKeyInSubtitleDialog(keyCode)
             OverlayMode.STATS_DIALOG -> handleKeyInStatsDialog(keyCode)
+            OverlayMode.TELETEXT -> handleKeyInTeletext(keyCode)
             OverlayMode.LANGUAGE_DIALOG -> handleKeyInLanguageDialog(keyCode)
             OverlayMode.EPG -> handleKeyInEpg(keyCode)
             OverlayMode.SETTINGS -> false
@@ -604,6 +705,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             openEpg()
             true
         }
+        KeyEvent.KEYCODE_TV_TELETEXT, KeyEvent.KEYCODE_T -> {
+            if (_uiState.value.teletextState.hasTeletext) {
+                openTeletext()
+                true
+            } else {
+                false
+            }
+        }
         KeyEvent.KEYCODE_MENU, KeyEvent.KEYCODE_SETTINGS, KeyEvent.KEYCODE_M -> {
             openSettings()
             true
@@ -624,13 +733,19 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 true
             }
             KeyEvent.KEYCODE_DPAD_LEFT -> {
-                val next = (state.focusedBannerIconIndex - 1 + iconCount) % iconCount
+                var next = (state.focusedBannerIconIndex - 1 + iconCount) % iconCount
+                if (!state.teletextState.hasTeletext && next == BannerActionIcon.TELETEXT.ordinal) {
+                    next = (next - 1 + iconCount) % iconCount
+                }
                 _uiState.update { it.copy(focusedBannerIconIndex = next) }
                 scheduleBannerAutoHide(15000L)
                 true
             }
             KeyEvent.KEYCODE_DPAD_RIGHT -> {
-                val next = (state.focusedBannerIconIndex + 1) % iconCount
+                var next = (state.focusedBannerIconIndex + 1) % iconCount
+                if (!state.teletextState.hasTeletext && next == BannerActionIcon.TELETEXT.ordinal) {
+                    next = (next + 1) % iconCount
+                }
                 _uiState.update { it.copy(focusedBannerIconIndex = next) }
                 scheduleBannerAutoHide(15000L)
                 true
@@ -638,6 +753,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER -> {
                 activateBannerIcon(state.focusedBannerIconIndex)
                 true
+            }
+            KeyEvent.KEYCODE_TV_TELETEXT, KeyEvent.KEYCODE_T -> {
+                if (state.teletextState.hasTeletext) {
+                    openTeletext()
+                    true
+                } else {
+                    false
+                }
             }
             KeyEvent.KEYCODE_INFO, KeyEvent.KEYCODE_I -> {
                 activateBannerIcon(BannerActionIcon.INFO.ordinal)
@@ -683,6 +806,125 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             true
         }
         else -> true
+    }
+
+    private fun handleKeyInTeletext(keyCode: Int): Boolean {
+        val state = _uiState.value
+        val engine = playerManager.teletextEngine
+
+        // Direct 0-9 hardware digit entry works whether keypad popup is open or not
+        val digit = keyCodeToDigit(keyCode)
+        if (digit != null) {
+            onTeletextKeypadDigit(digit)
+            return true
+        }
+
+        if (state.isTeletextKeypadOpen) {
+            val idx = state.focusedTeletextKeypadIndex
+            return when (keyCode) {
+                KeyEvent.KEYCODE_DPAD_LEFT -> {
+                    val col = (idx % 3 + 2) % 3
+                    _uiState.update { it.copy(focusedTeletextKeypadIndex = (idx / 3) * 3 + col) }
+                    true
+                }
+                KeyEvent.KEYCODE_DPAD_RIGHT -> {
+                    val col = (idx % 3 + 1) % 3
+                    _uiState.update { it.copy(focusedTeletextKeypadIndex = (idx / 3) * 3 + col) }
+                    true
+                }
+                KeyEvent.KEYCODE_DPAD_UP -> {
+                    val row = (idx / 3 + 3) % 4
+                    _uiState.update { it.copy(focusedTeletextKeypadIndex = row * 3 + (idx % 3)) }
+                    true
+                }
+                KeyEvent.KEYCODE_DPAD_DOWN -> {
+                    val row = (idx / 3 + 1) % 4
+                    _uiState.update { it.copy(focusedTeletextKeypadIndex = row * 3 + (idx % 3)) }
+                    true
+                }
+                KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER -> {
+                    when (idx) {
+                        in 0..8 -> onTeletextKeypadDigit(idx + 1)
+                        9 -> onTeletextKeypadDigit(-1) // CLR
+                        10 -> onTeletextKeypadDigit(0)
+                        11 -> closeTeletextKeypad()
+                    }
+                    true
+                }
+                KeyEvent.KEYCODE_BACK -> {
+                    closeTeletextKeypad()
+                    true
+                }
+                else -> true
+            }
+        }
+
+        val actions = TeletextToolbarAction.entries
+        return when (keyCode) {
+            KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_CHANNEL_UP -> {
+                engine.stepPage(+1)
+                true
+            }
+            KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_CHANNEL_DOWN -> {
+                engine.stepPage(-1)
+                true
+            }
+            KeyEvent.KEYCODE_DPAD_LEFT -> {
+                val next = (state.focusedTeletextToolbarIndex - 1 + actions.size) % actions.size
+                _uiState.update { it.copy(focusedTeletextToolbarIndex = next) }
+                true
+            }
+            KeyEvent.KEYCODE_DPAD_RIGHT -> {
+                val next = (state.focusedTeletextToolbarIndex + 1) % actions.size
+                _uiState.update { it.copy(focusedTeletextToolbarIndex = next) }
+                true
+            }
+            KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER -> {
+                executeTeletextToolbarAction(actions[state.focusedTeletextToolbarIndex.coerceIn(0, actions.lastIndex)])
+                true
+            }
+            KeyEvent.KEYCODE_PROG_RED, KeyEvent.KEYCODE_R -> {
+                engine.activateFastext(0)
+                true
+            }
+            KeyEvent.KEYCODE_PROG_GREEN, KeyEvent.KEYCODE_G -> {
+                engine.activateFastext(1)
+                true
+            }
+            KeyEvent.KEYCODE_PROG_YELLOW, KeyEvent.KEYCODE_Y -> {
+                engine.activateFastext(2)
+                true
+            }
+            KeyEvent.KEYCODE_PROG_BLUE, KeyEvent.KEYCODE_B -> {
+                engine.activateFastext(3)
+                true
+            }
+            KeyEvent.KEYCODE_MEDIA_PAUSE, KeyEvent.KEYCODE_H -> {
+                engine.toggleHold()
+                true
+            }
+            KeyEvent.KEYCODE_INFO, KeyEvent.KEYCODE_V -> {
+                engine.toggleReveal()
+                true
+            }
+            KeyEvent.KEYCODE_M -> {
+                engine.toggleTransparentMix()
+                true
+            }
+            KeyEvent.KEYCODE_Z -> {
+                engine.cycleZoomMode()
+                true
+            }
+            KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_TV_TELETEXT -> {
+                if (state.teletextState.digitBuffer.isNotEmpty()) {
+                    engine.clearDigitBuffer()
+                } else {
+                    closeTeletext()
+                }
+                true
+            }
+            else -> true
+        }
     }
 
     private fun handleKeyInAudioDialog(keyCode: Int): Boolean {

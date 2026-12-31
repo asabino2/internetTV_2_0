@@ -42,6 +42,7 @@ import com.retrotv.directiptv.ui.components.MediaMetadataOverlay
 import com.retrotv.directiptv.ui.components.RadioVisualizerOverlay
 import com.retrotv.directiptv.ui.components.SettingsOverlay
 import com.retrotv.directiptv.ui.components.StreamStatsDialog
+import com.retrotv.directiptv.ui.components.TeletextFullscreenOverlay
 import com.retrotv.directiptv.ui.components.TrackDialogItem
 import com.retrotv.directiptv.ui.components.TrackSelectorDialog
 import com.retrotv.directiptv.ui.theme.RetroColors
@@ -106,6 +107,7 @@ fun MainScreen(
             if (currentChannel != null &&
                 state.playerState.isAudioOnly &&
                 state.playerState.status == PlaybackStatus.PLAYING &&
+                state.overlayMode != OverlayMode.TELETEXT &&
                 state.overlayMode != OverlayMode.EPG &&
                 state.overlayMode != OverlayMode.SETTINGS &&
                 state.overlayMode != OverlayMode.LANGUAGE_DIALOG
@@ -121,6 +123,7 @@ fun MainScreen(
             // 1c. Bottom-Left Track Metadata Overlay (Song, Artist, Album for MP3 / ICY / ID3 / Vorbis)
             if (currentChannel != null &&
                 state.playerState.mediaMetadata.hasDisplayableInfo() &&
+                state.overlayMode != OverlayMode.TELETEXT &&
                 state.overlayMode != OverlayMode.EPG &&
                 state.overlayMode != OverlayMode.SETTINGS &&
                 state.overlayMode != OverlayMode.LANGUAGE_DIALOG
@@ -133,6 +136,7 @@ fun MainScreen(
 
             // 2. Retro DIRECTV Buffering / No Signal OSD Box
             if (currentChannel != null &&
+                state.overlayMode != OverlayMode.TELETEXT &&
                 state.overlayMode != OverlayMode.EPG &&
                 state.overlayMode != OverlayMode.SETTINGS &&
                 state.overlayMode != OverlayMode.LANGUAGE_DIALOG
@@ -196,6 +200,7 @@ fun MainScreen(
                     nowMs = state.nowMs,
                     audioLanguageLabel = state.playerState.currentAudioLanguageLabel,
                     subtitlesEnabled = state.playerState.subtitlesEnabled,
+                    hasTeletext = state.teletextState.hasTeletext,
                     focusedIconIndex = state.focusedBannerIconIndex,
                     isInfoExpanded = state.isInfoExpanded && state.overlayMode == OverlayMode.BANNER,
                     onIconClick = { idx -> viewModel.activateBannerIcon(idx) },
@@ -273,7 +278,20 @@ fun MainScreen(
                 }
             }
 
-            // 7. Late-90s DIRECTV EPG Overlay (Icon 4)
+            // 6b. Fullscreen DVB Teletext Viewer (Icon 5 — between Subtitles and EPG)
+            if (state.overlayMode == OverlayMode.TELETEXT) {
+                TeletextFullscreenOverlay(
+                    snapshot = state.teletextState,
+                    focusedToolbarIndex = state.focusedTeletextToolbarIndex,
+                    isKeypadOpen = state.isTeletextKeypadOpen,
+                    focusedKeypadIndex = state.focusedTeletextKeypadIndex,
+                    onToolbarAction = { action -> viewModel.executeTeletextToolbarAction(action) },
+                    onKeypadDigitClick = { digit -> viewModel.onTeletextKeypadDigit(digit) },
+                    onCloseKeypad = { viewModel.closeTeletextKeypad() },
+                )
+            }
+
+            // 7. Late-90s DIRECTV EPG Overlay (Icon 6)
             if (state.overlayMode == OverlayMode.EPG) {
                 DirectvEpgOverlay(
                     channels = state.channels,

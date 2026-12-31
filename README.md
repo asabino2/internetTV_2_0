@@ -52,7 +52,7 @@ Built with **Kotlin**, **Jetpack Compose**, and **AndroidX Media3 (ExoPlayer)**,
 |---|---|
 | **D-Pad Up / Down** (`CH+` / `CH-`) | Switch to the next / previous channel (works in fullscreen and while the banner is visible) |
 | **Center / OK / Enter** | Show the top channel banner; execute the focused icon or dialog/EPG selection |
-| **D-Pad Left / Right** | Move across the 6 banner action icons, or scroll horizontally through EPG time slots |
+| **D-Pad Left / Right** | Move across the 7 banner action icons, scroll horizontally through EPG time slots, or navigate the Teletext control bar |
 | **Back** | Collapse expanded program info, close dialogs/EPG/settings, or hide the channel banner |
 | **Digits `0`–`9`** | Direct channel number tuning |
 | **Guide** / **Info** / **Menu** | Direct shortcuts to EPG, expanded program info, and Settings |
@@ -60,11 +60,12 @@ Built with **Kotlin**, **Jetpack Compose**, and **AndroidX Media3 (ExoPlayer)**,
 ### Banner Action Icons (Left to Right)
 
 1. **Program Info** — Expands or collapses the full program description panel beneath the banner.
-2. **Stream Statistics** — Opens the live technical stream statistics popup (URL, codecs, container, HD/SD/LQ quality, real-time bitrate, transfer speed, audio tracks, and subtitle tracks with charset).
+2. **Stream Statistics** — Opens the live technical stream statistics popup (URL, codecs, container, HD/SD/LQ quality, real-time bitrate, transfer speed, audio tracks, subtitle tracks with charset, and stream metadata).
 3. **Audio Language** — Opens the audio track selector popup (when multiple audio tracks exist).
 4. **Subtitles (CC)** — Opens the subtitle selector popup (includes **Off / No subtitles**).
-5. **EPG Guide** — Opens the full-screen late-1990s DIRECTV-style Electronic Program Guide.
-6. **Settings** — Opens Receiver Settings (M3U source, XMLTV source, Reload List, Demo Channels, and App Language).
+5. **Teletext** — Opens the full-screen DVB Teletext viewer when the active stream carries DVB Teletext (automatically disabled when the channel has no Teletext).
+6. **EPG Guide** — Opens the full-screen late-1990s DIRECTV-style Electronic Program Guide.
+7. **Settings** — Opens Receiver Settings (M3U source, XMLTV source, Reload List, Demo Channels, and App Language).
 
 ---
 
@@ -146,6 +147,13 @@ adb install -r app/build/outputs/apk/release/app-release.apk
 ---
 
 ## Changelog
+
+### v0.1.0
+- **Full DVB Teletext Support (ETSI EN 300 472 / ETS 300 706 Level 1.5)**:
+  - Added a new **Teletext** icon button in the channel banner positioned between **Subtitles (CC)** and **EPG Guide**.
+  - Automatically sniffs MPEG-TS PAT/PMT DVB Teletext descriptors (`0x56` / `0x46`) and EBU Teletext PES packets directly from the active ExoPlayer stream with no extra network connection; the button is automatically **enabled** when Teletext is detected and **disabled** when absent.
+  - Built a full-screen 40×25 CRT Teletext viewer supporting 8-color text, contiguous and separated 2×3 mosaic block graphics, double-height characters, flashing text, national character sets (including Portuguese/Spanish, German, French, Italian, English, Swedish, Czech), Level 1.5 `X/26` diacritical accents (`ã`, `õ`, `ç`, `á`, `é`, `í`, `ó`, `ú`, etc.), `X/27/0` FLOF/Fastext Red/Green/Yellow/Blue links, Index (`100`), subpage cycling, **Hold**, **Reveal** (concealed text), **Mix** (transparent overlay over live video), **Zoom** (Normal / Top 2× / Bottom 2×), direct `0`–`9` page entry, and an on-screen D-pad keypad (`123`) for minimalist Android TV remotes.
+  - Localized all Teletext UI labels across all 10 supported languages.
 
 ### v0.0.9
 - **Stream Metadata Group in Statistics Popup**: Added a new **Metadata** section right after the subtitle tracks in the Stream Statistics dialog, displaying all non-audio/non-subtitle metadata detected in the active stream (including ID3 frames, ICY/Shoutcast headers & stream titles, Vorbis comments, MP4/MDTA tags, EMSG/SCTE-35 events, HLS track metadata, `MediaMetadata` fields, and `METADATA` stream tracks), fully localized across all 10 languages.

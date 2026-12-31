@@ -94,6 +94,7 @@ fun ChannelBannerOverlay(
     nowMs: Long,
     audioLanguageLabel: String,
     subtitlesEnabled: Boolean,
+    hasTeletext: Boolean,
     focusedIconIndex: Int,
     isInfoExpanded: Boolean,
     onIconClick: (Int) -> Unit,
@@ -217,6 +218,20 @@ fun ChannelBannerOverlay(
                                         )
                                     }
                                 }
+                                if (hasTeletext) {
+                                    Box(
+                                        modifier = Modifier
+                                            .background(RetroColors.DirectvNavy)
+                                            .padding(horizontal = 6.dp, vertical = 1.dp),
+                                    ) {
+                                        Text(
+                                            text = "TXT",
+                                            color = Color(0xFF20F0F8),
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.Bold,
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
@@ -272,17 +287,19 @@ fun ChannelBannerOverlay(
                     }
 
                     Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(7.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         icons.forEachIndexed { index, actionIcon ->
+                            val isEnabled = actionIcon != BannerActionIcon.TELETEXT || hasTeletext
                             val isActive = (actionIcon == BannerActionIcon.INFO && isInfoExpanded) ||
                                 (actionIcon == BannerActionIcon.SUBTITLE && subtitlesEnabled)
                             DirectvIconButtonTile(
                                 icon = actionIcon,
-                                focused = index == safeFocusIndex,
+                                focused = index == safeFocusIndex && isEnabled,
                                 active = isActive,
-                                modifier = Modifier.clickable { onIconClick(index) },
+                                enabled = isEnabled,
+                                modifier = Modifier.clickable(enabled = isEnabled) { onIconClick(index) },
                             )
                         }
                     }
