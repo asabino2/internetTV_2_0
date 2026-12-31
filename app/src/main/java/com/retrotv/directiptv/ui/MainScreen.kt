@@ -10,9 +10,12 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Text
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -111,7 +114,8 @@ fun MainScreen(
                     }
                     PlaybackStatus.ERROR -> {
                         RetroSignalStatusBox(
-                            title = strings.formatNoSignalTitle(currentChannel.number),
+                            title = strings.formatTuningTitle(currentChannel.number),
+                            statusHeading = strings.noSignalHeading,
                             message = state.playerState.errorMessage ?: strings.playbackFailedMsg,
                             hint = strings.signalBoxHint,
                             isError = true,
@@ -278,18 +282,21 @@ private fun RetroSignalStatusBox(
     title: String,
     message: String,
     hint: String,
+    statusHeading: String? = null,
     isError: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     Column(
         modifier = modifier
+            .width(560.dp)
             .background(RetroColors.PanelGrey)
             .directvRaisedBevel(thickness = 2.5.dp)
             .padding(4.dp),
     ) {
         Box(
             modifier = Modifier
-                .background(if (isError) Color(0xFF7D1F1F) else RetroColors.DirectvNavy)
+                .fillMaxWidth()
+                .background(if (isError) Color(0xFF8B1E1E) else RetroColors.DirectvNavy)
                 .padding(horizontal = 16.dp, vertical = 7.dp),
         ) {
             Text(
@@ -300,13 +307,25 @@ private fun RetroSignalStatusBox(
             )
         }
         Column(modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp)) {
+            if (!statusHeading.isNullOrBlank()) {
+                Text(
+                    text = statusHeading,
+                    color = Color(0xFF8B1616),
+                    fontSize = 23.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    letterSpacing = 0.8.sp,
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+            }
             Text(
                 text = message,
                 color = RetroColors.TextBlack,
                 fontSize = 16.sp,
                 fontWeight = FontWeight.SemiBold,
+                maxLines = 4,
+                overflow = TextOverflow.Ellipsis,
             )
-            Spacer(modifier = Modifier.height(6.dp))
+            Spacer(modifier = Modifier.height(8.dp))
             Text(
                 text = hint,
                 color = RetroColors.TextDark,

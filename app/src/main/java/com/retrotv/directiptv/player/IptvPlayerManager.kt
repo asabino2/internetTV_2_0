@@ -1,18 +1,24 @@
 package com.retrotv.directiptv.player
 
 import android.content.Context
+import android.os.Handler
+import android.os.Looper
 import androidx.annotation.OptIn
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
+import androidx.media3.common.ParserException
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.Tracks
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultDataSource
+import androidx.media3.datasource.HttpDataSource
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.exoplayer.source.UnrecognizedInputFormatException
+import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
 import com.retrotv.directiptv.data.ContentLoader
 import com.retrotv.directiptv.i18n.AppLanguage
 import com.retrotv.directiptv.i18n.AppStrings
@@ -24,7 +30,11 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import okhttp3.OkHttpClient
+import java.net.ConnectException
+import java.net.SocketTimeoutException
+import java.net.UnknownHostException
 import java.util.Locale
+import java.util.concurrent.TimeUnit
 
 enum class PlaybackStatus {
     IDLE,
@@ -54,10 +64,22 @@ data class PlayerStateSnapshot(
 @OptIn(UnstableApi::class)
 class IptvPlayerManager(
     private val context: Context,
-    private val okHttpClient: OkHttpClient,
+    okHttpClient: OkHttpClient,
     initialStrings: AppStrings = AppStringsProvider.forLanguage(AppLanguage.fromDeviceLocale()),
 ) {
     private var strings: AppStrings = initialStrings
+    private var hasActiveChannel: Boolean = false
+
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private val tuningTimeoutRunnable = Runnable {
+        if (hasActiveChannel && _state.value.status == PlaybackStatus.BUFFERING) {
+            player.stop()
+            _state.value = _state.value.copy(
+                status = PlaybackStatus.ERROR,
+                errorMessage = strings.signalTimeoutReason,
+            )
+        }
+    }
 
     private val _state = MutableStateFlow(
         PlayerStateSnapshot(
@@ -76,14 +98,20 @@ class IptvPlayerManager(
     )
     val state: StateFlow<PlayerStateSnapshot> = _state.asStateFlow()
 
-    private val okHttpDataSourceFactory = OkHttpDataSource.Factory(okHttpClient)
+    // Dedicated playback OkHttpClient with responsive timeouts so offline streams fail promptly
+    private val playbackHttpClient: OkHttpClient = okHttpClient.newBuilder()
+        .connectTimeout(10, TimeUnit.SECONDS)
+        .readTimeout(12, TimeUnit.SECONDS)
+        .build()
+
+    private val okHttpDataSourceFactory = OkHttpDataSource.Factory(playbackHttpClient)
         .setUserAgent(ContentLoader.DEFAULT_USER_AGENT)
 
     val player: ExoPlayer = ExoPlayer.Builder(context)
         .setMediaSourceFactory(
             DefaultMediaSourceFactory(
                 DefaultDataSource.Factory(context, okHttpDataSourceFactory)
-            )
+            ).setLoadErrorHandlingPolicy(DefaultLoadErrorHandlingPolicy(1))
         )
         .build()
         .apply {
@@ -97,23 +125,52 @@ class IptvPlayerManager(
 
     private val listener = object : Player.Listener {
         override fun onPlaybackStateChanged(playbackState: Int) {
-            val mapped = when (playbackState) {
-                Player.STATE_IDLE -> PlaybackStatus.IDLE
-                Player.STATE_BUFFERING -> PlaybackStatus.BUFFERING
-                Player.STATE_READY -> PlaybackStatus.PLAYING
-                Player.STATE_ENDED -> PlaybackStatus.IDLE
-                else -> PlaybackStatus.IDLE
+            when (playbackState) {
+                Player.STATE_BUFFERING -> {
+                    scheduleTuningTimeout()
+                    _state.value = _state.value.copy(
+                        status = PlaybackStatus.BUFFERING,
+                        errorMessage = null,
+                    )
+                }
+
+                Player.STATE_READY -> {
+                    cancelTuningTimeout()
+                    _state.value = _state.value.copy(
+                        status = PlaybackStatus.PLAYING,
+                        errorMessage = null,
+                    )
+                }
+
+                Player.STATE_ENDED -> {
+                    cancelTuningTimeout()
+                    if (hasActiveChannel) {
+                        _state.value = _state.value.copy(
+                            status = PlaybackStatus.ERROR,
+                            errorMessage = strings.signalStreamEndedReason,
+                        )
+                    } else {
+                        _state.value = _state.value.copy(
+                            status = PlaybackStatus.IDLE,
+                            errorMessage = null,
+                        )
+                    }
+                }
+
+                Player.STATE_IDLE -> {
+                    cancelTuningTimeout()
+                    if (_state.value.status != PlaybackStatus.ERROR) {
+                        _state.value = _state.value.copy(status = PlaybackStatus.IDLE)
+                    }
+                }
             }
-            _state.value = _state.value.copy(
-                status = mapped,
-                errorMessage = if (mapped != PlaybackStatus.ERROR) null else _state.value.errorMessage,
-            )
         }
 
         override fun onPlayerError(error: PlaybackException) {
+            cancelTuningTimeout()
             _state.value = _state.value.copy(
                 status = PlaybackStatus.ERROR,
-                errorMessage = "${strings.signalErrorPrefix}: ${error.errorCodeName} (${error.localizedMessage ?: strings.streamFailureFallback})",
+                errorMessage = buildReadableErrorReason(error),
             )
         }
 
@@ -136,6 +193,9 @@ class IptvPlayerManager(
     }
 
     fun playChannel(channel: Channel) {
+        hasActiveChannel = true
+        cancelTuningTimeout()
+
         val headers = mutableMapOf<String, String>()
         if (!channel.referrer.isNullOrBlank()) {
             headers["Referer"] = channel.referrer
@@ -149,6 +209,7 @@ class IptvPlayerManager(
             status = PlaybackStatus.BUFFERING,
             errorMessage = null,
         )
+        scheduleTuningTimeout()
 
         val mediaItem = MediaItem.fromUri(channel.streamUrl)
         player.setMediaItem(mediaItem)
@@ -192,6 +253,8 @@ class IptvPlayerManager(
     }
 
     fun stop() {
+        hasActiveChannel = false
+        cancelTuningTimeout()
         player.stop()
         player.clearMediaItems()
         _state.value = PlayerStateSnapshot(
@@ -210,8 +273,58 @@ class IptvPlayerManager(
     }
 
     fun release() {
+        hasActiveChannel = false
+        cancelTuningTimeout()
         player.removeListener(listener)
         player.release()
+    }
+
+    private fun scheduleTuningTimeout() {
+        cancelTuningTimeout()
+        mainHandler.postDelayed(tuningTimeoutRunnable, TUNING_TIMEOUT_MS)
+    }
+
+    private fun cancelTuningTimeout() {
+        mainHandler.removeCallbacks(tuningTimeoutRunnable)
+    }
+
+    private fun buildReadableErrorReason(error: PlaybackException): String {
+        val rootCause = generateSequence<Throwable>(error.cause) { it.cause }.lastOrNull()
+        val causeChain = generateSequence<Throwable>(error) { it.cause }.toList()
+
+        val httpResponseEx = causeChain.filterIsInstance<HttpDataSource.InvalidResponseCodeException>().firstOrNull()
+        if (httpResponseEx != null) {
+            val base = strings.signalHttpErrorReason.replace("{code}", httpResponseEx.responseCode.toString())
+            val detail = httpResponseEx.responseMessage?.takeIf { it.isNotBlank() }
+            return if (detail != null) "$base ($detail)" else base
+        }
+
+        if (causeChain.any { it is SocketTimeoutException } ||
+            error.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT
+        ) {
+            return "${strings.signalTimeoutReason} (${error.errorCodeName})"
+        }
+
+        if (causeChain.any { it is UnknownHostException || it is ConnectException || it is HttpDataSource.HttpDataSourceException } ||
+            error.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED ||
+            error.errorCode == PlaybackException.ERROR_CODE_IO_UNSPECIFIED
+        ) {
+            val detail = rootCause?.localizedMessage?.takeIf { it.isNotBlank() } ?: error.errorCodeName
+            return "${strings.signalNetworkErrorReason} ($detail)"
+        }
+
+        if (causeChain.any { it is UnrecognizedInputFormatException || it is ParserException } ||
+            error.errorCode == PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED ||
+            error.errorCode == PlaybackException.ERROR_CODE_PARSING_MANIFEST_MALFORMED ||
+            error.errorCode == PlaybackException.ERROR_CODE_PARSING_CONTAINER_MALFORMED
+        ) {
+            return "${strings.signalFormatErrorReason} (${error.errorCodeName})"
+        }
+
+        val detail = rootCause?.localizedMessage?.takeIf { it.isNotBlank() }
+            ?: error.localizedMessage?.takeIf { it.isNotBlank() }
+            ?: strings.streamFailureFallback
+        return "${error.errorCodeName}: $detail"
     }
 
     private fun refreshTracks(tracks: Tracks) {
@@ -314,5 +427,9 @@ class IptvPlayerManager(
             cleanLabel != null -> cleanLabel
             else -> fallback
         }
+    }
+
+    companion object {
+        private const val TUNING_TIMEOUT_MS = 15_000L
     }
 }

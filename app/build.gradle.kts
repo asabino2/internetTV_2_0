@@ -1,143 +1,104 @@
-<p align="center">
-  <img src="images/logo.png" alt="Internet TV 2.0 Logo" width="220" />
-</p>
+plugins {
+    id("com.android.application")
+    id("org.jetbrains.kotlin.android")
+    id("org.jetbrains.kotlin.plugin.compose")
+}
 
-# Internet TV 2.0
+android {
+    namespace = "com.retrotv.directiptv"
+    compileSdk = 35
 
-**Internet TV 2.0** is a retro-styled IPTV player for **Android TV** inspired by the original **InternetTV** application created in the late 1990s and the iconic late-1990s DIRECTV satellite receiver On-Screen Display (OSD).
+    defaultConfig {
+        applicationId = "com.retrotv.directiptv"
+        minSdk = 21
+        targetSdk = 34
+        versionCode = 5
+        versionName = "0.0.5"
 
-Built with **Kotlin**, **Jetpack Compose**, and **AndroidX Media3 (ExoPlayer)**, it brings the unmistakable 3D-beveled CRT set-top box aesthetic—translucent channel banner, expanded synopsis panel, classic navy/gold EPG grid, and D-pad-first remote navigation—to modern Android TV devices.
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    }
 
----
+    signingConfigs {
+        getByName("debug") {
+            enableV1Signing = true
+            enableV2Signing = true
+            enableV3Signing = true
+        }
+    }
 
-## Key Features
+    buildTypes {
+        debug {
+            signingConfig = signingConfigs.getByName("debug")
+        }
+        release {
+            isMinifyEnabled = false
+            signingConfig = signingConfigs.getByName("debug")
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro"
+            )
+        }
+    }
 
-- **Flexible M3U Playlist Support**
-  - Load playlists from an **HTTP/HTTPS URL**, a **local file** (`.m3u` / `.m3u8` via Android Storage Access Framework or manual local path), or the built-in **Demo Channels** mode for instant testing.
-  - Supports `#EXTINF` metadata (`tvg-id`, `tvg-name`, `tvg-logo`, `tvg-chno`, `group-title`) and `#EXTVLCOPT` (`http-user-agent`, `http-referrer`).
-- **XMLTV Guide & Automatic Dummy XMLTV**
-  - Load Electronic Program Guide data from an **HTTP/HTTPS URL** or **local file**, with automatic detection for both plain `.xml` and GZIP-compressed `.xml.gz` files.
-  - If no XMLTV source is configured (or if a channel has no guide entries), the app automatically generates a **24-hour Dummy XMLTV** schedule so the channel banner, expanded info panel, and EPG grid always remain populated.
-- **Late-1990s DIRECTV-Inspired Channel Banner & Info Panel**
-  - Translucent steel-grey beveled OSD displaying channel logo (with bold callsign fallback), channel number, program title, start/end time, rating, active audio language, live clock, date, and category.
-  - Expandable synopsis panel directly below the banner showing full program details.
-- **Multi-Audio & Closed Caption / Subtitle Controls**
-  - Live selection of available ExoPlayer audio tracks (with language and Stereo/Mono/5.1 labels).
-  - Live selection of available subtitle tracks, including an explicit **Off (No subtitles)** option.
-- **Classic 90s Electronic Program Guide (EPG)**
-  - Full-screen beveled steel-grey & cobalt-blue grid with 30-minute time slots, top program preview header, golden-yellow focus highlight, live current-time marker line, and instant tuning on `OK`.
-- **Receiver Settings**
-  - Configure M3U and XMLTV sources (URL, local file, Demo, or Dummy XMLTV).
-  - **Reload List**: immediately re-fetches/re-reads the active M3U and XMLTV sources to refresh channels and program guide data.
-  - **App Language Selector**: switch the entire interface language on the fly.
-- **Full Multi-Language Interface (10 Languages)**
-  - Automatically defaults to the device's language when supported, falling back to **English** for any other system locale.
-  - Supported languages:
-    - **Portuguese** (`Português`)
-    - **English** (`English`)
-    - **Spanish** (`Español`)
-    - **French** (`Français`)
-    - **Italian** (`Italiano`)
-    - **Polish** (`Polski`)
-    - **Turkish** (`Türkçe`)
-    - **Chinese** (`中文`)
-    - **Russian** (`Русский`)
-    - **Ukrainian** (`Українська`)
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
 
----
+    buildFeatures {
+        compose = true
+    }
 
-## Android TV Remote Control Mapping
+    packaging {
+        jniLibs {
+            useLegacyPackaging = true
+        }
+        resources {
+            excludes += "/META-INF/{AL2.0,LGPL2.1}"
+        }
+    }
+}
 
-| Remote Button | Action |
-|---|---|
-| **D-Pad Up / Down** (`CH+` / `CH-`) | Switch to the next / previous channel (works in fullscreen and while the banner is visible) |
-| **Center / OK / Enter** | Show the top channel banner; execute the focused icon or dialog/EPG selection |
-| **D-Pad Left / Right** | Move across the 5 banner action icons, or scroll horizontally through EPG time slots |
-| **Back** | Collapse expanded program info, close dialogs/EPG/settings, or hide the channel banner |
-| **Digits `0`–`9`** | Direct channel number tuning |
-| **Guide** / **Info** / **Menu** | Direct shortcuts to EPG, expanded program info, and Settings |
+kotlin {
+    compilerOptions {
+        jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
+    }
+}
 
-### Banner Action Icons (Left to Right)
+dependencies {
+    val composeBom = platform("androidx.compose:compose-bom:2025.05.00")
+    implementation(composeBom)
 
-1. **Program Info** — Expands or collapses the full program description panel beneath the banner.
-2. **Audio Language** — Opens the audio track selector popup (when multiple audio tracks exist).
-3. **Subtitles (CC)** — Opens the subtitle selector popup (includes **Off / No subtitles**).
-4. **EPG Guide** — Opens the full-screen late-1990s DIRECTV-style Electronic Program Guide.
-5. **Settings** — Opens Receiver Settings (M3U source, XMLTV source, Reload List, Demo Channels, and App Language).
+    implementation("androidx.core:core-ktx:1.15.0")
+    implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
+    implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.7")
+    implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.7")
+    implementation("androidx.activity:activity-compose:1.10.1")
 
----
+    implementation("androidx.compose.ui:ui")
+    implementation("androidx.compose.ui:ui-graphics")
+    implementation("androidx.compose.ui:ui-tooling-preview")
+    implementation("androidx.compose.foundation:foundation")
+    implementation("androidx.compose.material3:material3")
 
-## Tech Stack & Project Structure
+    // Media3 ExoPlayer for IPTV (HLS, DASH, RTSP, MPEG-TS, MP4)
+    val media3Version = "1.6.1"
+    implementation("androidx.media3:media3-exoplayer:$media3Version")
+    implementation("androidx.media3:media3-exoplayer-hls:$media3Version")
+    implementation("androidx.media3:media3-exoplayer-dash:$media3Version")
+    implementation("androidx.media3:media3-exoplayer-rtsp:$media3Version")
+    implementation("androidx.media3:media3-datasource-okhttp:$media3Version")
+    implementation("androidx.media3:media3-ui:$media3Version")
 
-- **Platform**: Android TV (`minSdk 21`, `targetSdk 34`, `compileSdk 35`, Leanback Launcher enabled)
-- **Language**: Kotlin 2.2
-- **UI**: Jetpack Compose + custom 3D-beveled retro OSD components & Canvas icons
-- **Playback**: AndroidX Media3 ExoPlayer (`HLS`, `DASH`, `RTSP`, `MPEG-TS`, `MP4` via OkHttpDataSource)
-- **Persistence**: Jetpack DataStore Preferences
-- **Image Loading**: Coil Compose
+    // Networking & Image loading (channel logos)
+    implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    implementation("io.coil-kt:coil-compose:2.7.0")
 
-```text
-app/src/main/java/com/retrotv/directiptv/
-├── MainActivity.kt                  # Activity entry point, SAF pickers & D-pad key dispatch
-├── data/
-│   ├── ConfigRepository.kt          # DataStore persistence for M3U, XMLTV, channel & language
-│   ├── ContentLoader.kt             # HTTP(S) OkHttp, SAF content:// and local file loader
-│   ├── DummyXmltvGenerator.kt       # Automatic 24-hour Dummy XMLTV generator & fallback merger
-│   ├── M3uParser.kt                 # M3U/M3U8 parser + built-in demo playlist
-│   └── XmltvParser.kt               # Streaming SAX XMLTV parser with GZIP auto-detection
-├── i18n/
-│   ├── AppLanguage.kt               # 10 supported languages & device locale resolution
-│   └── AppStrings.kt                # Complete localized string tables for all 10 languages
-├── model/                           # Channel, Program, EpgData, TrackOption, SourceConfig
-├── player/
-│   └── IptvPlayerManager.kt         # Media3 ExoPlayer wrapper & audio/subtitle track control
-└── ui/
-    ├── MainViewModel.kt             # App state machine, remote key handling, reload & EPG logic
-    ├── MainScreen.kt                # Fullscreen PlayerView + OSD overlay orchestration
-    ├── theme/RetroColors.kt         # Late-1990s DIRECTV palette & 3D bevel modifiers
-    └── components/
-        ├── ChannelBannerOverlay.kt  # Compact banner & expanded program info overlay
-        ├── DirectvEpgOverlay.kt     # 90s DIRECTV-style EPG grid
-        ├── RetroIcons.kt            # Custom Canvas retro OSD action icons
-        ├── SettingsOverlay.kt       # Receiver settings (M3U, XMLTV, Demo, Reload, Language)
-        ├── TimeFormatters.kt        # Locale-aware clock & DIRECTV date formatters
-        └── TrackSelectorDialog.kt   # Retro beveled popup for Audio, Subtitles & Language
-```
+    // Preferences persistence
+    implementation("androidx.datastore:datastore-preferences:1.1.4")
 
----
-
-## Screenshots
-<img width="3840" height="2160" alt="Internet TV 2 0_20261231_142520" src="https://github.com/user-attachments/assets/3aab8034-eb58-42a5-b1b9-f620177ed510" />
-
-<img width="3840" height="2160" alt="Internet TV 2 0_20261231_142533" src="https://github.com/user-attachments/assets/2c1113c1-b49e-4fd9-9cb3-38da3a9513d6" />
-
-<img width="1920" height="1080" alt="Internet TV 2 0_20261231_142603" src="https://github.com/user-attachments/assets/87b76d27-cad0-4e0e-8b7e-aeddd27d0f2f" />
-
-
-
-
-
-## Building & Installing
-
-### Prerequisites
-- JDK 17 or 21 (Android Studio JBR works out of the box)
-- Android SDK with API 35 installed (`local.properties` pointing to your SDK path)
-
-### Run Unit Tests
-```bash
-./gradlew testDebugUnitTest
-```
-
-### Build Debug APK
-```bash
-./gradlew assembleDebug
-```
-The compiled APK will be output to:
-```text
-app/build/outputs/apk/debug/app-debug.apk
-```
-
-### Install on Android TV / Emulator
-```bash
-adb install -r app/build/outputs/apk/debug/app-debug.apk
-```
+    // Testing
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.9.0")
+    debugImplementation("androidx.compose.ui:ui-tooling")
+}
