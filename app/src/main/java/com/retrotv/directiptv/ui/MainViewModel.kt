@@ -436,7 +436,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
             BannerActionIcon.AUDIO -> {
                 cancelBannerAutoHide()
-                val tracks = _uiState.value.playerState.audioTracks
+                playerManager.refreshCurrentTracks()
+                val tracks = playerManager.state.value.audioTracks
                 val selectedIdx = tracks.indexOfFirst { it.isSelected }.coerceAtLeast(0)
                 _uiState.update {
                     it.copy(
@@ -448,7 +449,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
             BannerActionIcon.SUBTITLE -> {
                 cancelBannerAutoHide()
-                val tracks = _uiState.value.playerState.subtitleTracks
+                playerManager.refreshCurrentTracks()
+                val tracks = playerManager.state.value.subtitleTracks
                 val selectedIdx = tracks.indexOfFirst { it.isSelected }.coerceAtLeast(0)
                 _uiState.update {
                     it.copy(

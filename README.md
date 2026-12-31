@@ -146,6 +146,9 @@ adb install -r app/build/outputs/apk/release/app-release.apk
 
 ## Changelog
 
+### v0.0.7
+- **Embedded HLS Closed Captions (CEA-608 / CEA-708) Fix**: Configured HLS playback with `setAllowChunklessPreparation(false)` and `DefaultHlsExtractorFactory(..., exposeCea608WhenMissingDeclarations = true)` so streams carrying embedded MPEG-TS/H.264 SEI closed captions without manifest declarations (such as CBS News) properly expose selectable subtitle tracks (`CC1 (CEA-608)`, etc.) instead of showing only the **Off** option.
+
 ### v0.0.6
 - **Automatic Signal Recovery (No Signal Auto-Reconnect)**: While a channel is showing the **NO SIGNAL** alert, the player continuously checks in the background every 5 seconds to see if the stream comes back online.
   - When the stream recovers, the **NO SIGNAL** alert automatically disappears and playback resumes seamlessly.
