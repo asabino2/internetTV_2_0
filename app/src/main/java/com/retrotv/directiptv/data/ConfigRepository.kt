@@ -8,6 +8,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.retrotv.directiptv.model.AppConfig
 import com.retrotv.directiptv.model.M3uSourceMode
+import com.retrotv.directiptv.model.PlaylistProfile
 import com.retrotv.directiptv.model.XmltvSourceMode
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
@@ -20,33 +21,122 @@ class ConfigRepository(private val context: Context) {
     private object Keys {
         val M3U_MODE = stringPreferencesKey("m3u_mode")
         val M3U_URL = stringPreferencesKey("m3u_url")
+        val M3U_USERNAME = stringPreferencesKey("m3u_username")
+        val M3U_PASSWORD = stringPreferencesKey("m3u_password")
         val M3U_FILE_URI = stringPreferencesKey("m3u_file_uri")
         val M3U_FILE_NAME = stringPreferencesKey("m3u_file_name")
         val XMLTV_MODE = stringPreferencesKey("xmltv_mode")
         val XMLTV_URL = stringPreferencesKey("xmltv_url")
+        val XMLTV_USERNAME = stringPreferencesKey("xmltv_username")
+        val XMLTV_PASSWORD = stringPreferencesKey("xmltv_password")
         val XMLTV_FILE_URI = stringPreferencesKey("xmltv_file_uri")
         val XMLTV_FILE_NAME = stringPreferencesKey("xmltv_file_name")
         val LAST_CHANNEL_INDEX = intPreferencesKey("last_channel_index")
         val SETUP_COMPLETED = booleanPreferencesKey("setup_completed")
         val APP_LANGUAGE_CODE = stringPreferencesKey("app_language_code")
+        val PLAYLIST_PROFILES_JSON = stringPreferencesKey("playlist_profiles_json")
+        val ACTIVE_PROFILE_ID = stringPreferencesKey("active_profile_id")
     }
 
     val configFlow: Flow<AppConfig> = context.configDataStore.data.map { prefs ->
-        AppConfig(
-            m3uMode = prefs[Keys.M3U_MODE]?.let { runCatching { M3uSourceMode.valueOf(it) }.getOrNull() }
-                ?: M3uSourceMode.URL,
-            m3uUrl = prefs[Keys.M3U_URL].orEmpty(),
-            m3uFileUri = prefs[Keys.M3U_FILE_URI].orEmpty(),
-            m3uFileName = prefs[Keys.M3U_FILE_NAME].orEmpty(),
-            xmltvMode = prefs[Keys.XMLTV_MODE]?.let { runCatching { XmltvSourceMode.valueOf(it) }.getOrNull() }
-                ?: XmltvSourceMode.DUMMY,
-            xmltvUrl = prefs[Keys.XMLTV_URL].orEmpty(),
-            xmltvFileUri = prefs[Keys.XMLTV_FILE_URI].orEmpty(),
-            xmltvFileName = prefs[Keys.XMLTV_FILE_NAME].orEmpty(),
-            lastChannelIndex = prefs[Keys.LAST_CHANNEL_INDEX] ?: 0,
-            hasCompletedInitialSetup = prefs[Keys.SETUP_COMPLETED] ?: false,
-            appLanguageCode = prefs[Keys.APP_LANGUAGE_CODE].orEmpty(),
-        )
+        val legacyM3uMode = prefs[Keys.M3U_MODE]?.let { runCatching { M3uSourceMode.valueOf(it) }.getOrNull() }
+            ?: M3uSourceMode.URL
+        val legacyM3uUrl = prefs[Keys.M3U_URL].orEmpty()
+        val legacyM3uUser = prefs[Keys.M3U_USERNAME].orEmpty()
+        val legacyM3uPass = prefs[Keys.M3U_PASSWORD].orEmpty()
+        val legacyM3uFileUri = prefs[Keys.M3U_FILE_URI].orEmpty()
+        val legacyM3uFileName = prefs[Keys.M3U_FILE_NAME].orEmpty()
+        val legacyXmltvMode = prefs[Keys.XMLTV_MODE]?.let { runCatching { XmltvSourceMode.valueOf(it) }.getOrNull() }
+            ?: XmltvSourceMode.DUMMY
+        val legacyXmltvUrl = prefs[Keys.XMLTV_URL].orEmpty()
+        val legacyXmltvUser = prefs[Keys.XMLTV_USERNAME].orEmpty()
+        val legacyXmltvPass = prefs[Keys.XMLTV_PASSWORD].orEmpty()
+        val legacyXmltvFileUri = prefs[Keys.XMLTV_FILE_URI].orEmpty()
+        val legacyXmltvFileName = prefs[Keys.XMLTV_FILE_NAME].orEmpty()
+        val legacyLastChannel = prefs[Keys.LAST_CHANNEL_INDEX] ?: 0
+        val setupCompleted = prefs[Keys.SETUP_COMPLETED] ?: false
+        val languageCode = prefs[Keys.APP_LANGUAGE_CODE].orEmpty()
+
+        val savedProfiles = PlaylistProfile.deserializeList(prefs[Keys.PLAYLIST_PROFILES_JSON])
+        val savedActiveId = prefs[Keys.ACTIVE_PROFILE_ID].orEmpty()
+
+        if (savedProfiles.isNotEmpty()) {
+            val active = savedProfiles.firstOrNull { it.id == savedActiveId } ?: savedProfiles.first()
+            AppConfig(
+                m3uMode = active.m3uMode,
+                m3uUrl = active.m3uUrl,
+                m3uUsername = active.m3uUsername,
+                m3uPassword = active.m3uPassword,
+                m3uFileUri = active.m3uFileUri,
+                m3uFileName = active.m3uFileName,
+                xmltvMode = active.xmltvMode,
+                xmltvUrl = active.xmltvUrl,
+                xmltvUsername = active.xmltvUsername,
+                xmltvPassword = active.xmltvPassword,
+                xmltvFileUri = active.xmltvFileUri,
+                xmltvFileName = active.xmltvFileName,
+                lastChannelIndex = active.lastChannelIndex,
+                hasCompletedInitialSetup = setupCompleted,
+                appLanguageCode = languageCode,
+                profiles = savedProfiles,
+                activeProfileId = active.id,
+            )
+        } else {
+            // Automatic migration from v0.x single-playlist configuration
+            val legacyValid = when (legacyM3uMode) {
+                M3uSourceMode.DEMO -> setupCompleted
+                M3uSourceMode.URL -> legacyM3uUrl.isNotBlank()
+                M3uSourceMode.FILE -> legacyM3uFileUri.isNotBlank()
+            }
+            val migratedProfiles = if (legacyValid) {
+                val migratedName = when (legacyM3uMode) {
+                    M3uSourceMode.DEMO -> "Demo"
+                    M3uSourceMode.FILE -> legacyM3uFileName.ifBlank { "Playlist 1" }
+                    M3uSourceMode.URL -> "Playlist 1"
+                }
+                listOf(
+                    PlaylistProfile(
+                        id = "default-profile",
+                        name = migratedName,
+                        m3uMode = legacyM3uMode,
+                        m3uUrl = legacyM3uUrl,
+                        m3uUsername = legacyM3uUser,
+                        m3uPassword = legacyM3uPass,
+                        m3uFileUri = legacyM3uFileUri,
+                        m3uFileName = legacyM3uFileName,
+                        xmltvMode = legacyXmltvMode,
+                        xmltvUrl = legacyXmltvUrl,
+                        xmltvUsername = legacyXmltvUser,
+                        xmltvPassword = legacyXmltvPass,
+                        xmltvFileUri = legacyXmltvFileUri,
+                        xmltvFileName = legacyXmltvFileName,
+                        lastChannelIndex = legacyLastChannel,
+                    )
+                )
+            } else {
+                emptyList()
+            }
+
+            AppConfig(
+                m3uMode = legacyM3uMode,
+                m3uUrl = legacyM3uUrl,
+                m3uUsername = legacyM3uUser,
+                m3uPassword = legacyM3uPass,
+                m3uFileUri = legacyM3uFileUri,
+                m3uFileName = legacyM3uFileName,
+                xmltvMode = legacyXmltvMode,
+                xmltvUrl = legacyXmltvUrl,
+                xmltvUsername = legacyXmltvUser,
+                xmltvPassword = legacyXmltvPass,
+                xmltvFileUri = legacyXmltvFileUri,
+                xmltvFileName = legacyXmltvFileName,
+                lastChannelIndex = legacyLastChannel,
+                hasCompletedInitialSetup = setupCompleted,
+                appLanguageCode = languageCode,
+                profiles = migratedProfiles,
+                activeProfileId = migratedProfiles.firstOrNull()?.id.orEmpty(),
+            )
+        }
     }
 
     suspend fun readConfig(): AppConfig = configFlow.first()
@@ -55,21 +145,35 @@ class ConfigRepository(private val context: Context) {
         context.configDataStore.edit { prefs ->
             prefs[Keys.M3U_MODE] = config.m3uMode.name
             prefs[Keys.M3U_URL] = config.m3uUrl
+            prefs[Keys.M3U_USERNAME] = config.m3uUsername
+            prefs[Keys.M3U_PASSWORD] = config.m3uPassword
             prefs[Keys.M3U_FILE_URI] = config.m3uFileUri
             prefs[Keys.M3U_FILE_NAME] = config.m3uFileName
             prefs[Keys.XMLTV_MODE] = config.xmltvMode.name
             prefs[Keys.XMLTV_URL] = config.xmltvUrl
+            prefs[Keys.XMLTV_USERNAME] = config.xmltvUsername
+            prefs[Keys.XMLTV_PASSWORD] = config.xmltvPassword
             prefs[Keys.XMLTV_FILE_URI] = config.xmltvFileUri
             prefs[Keys.XMLTV_FILE_NAME] = config.xmltvFileName
             prefs[Keys.LAST_CHANNEL_INDEX] = config.lastChannelIndex
             prefs[Keys.SETUP_COMPLETED] = config.hasCompletedInitialSetup
             prefs[Keys.APP_LANGUAGE_CODE] = config.appLanguageCode
+            prefs[Keys.PLAYLIST_PROFILES_JSON] = PlaylistProfile.serializeList(config.profiles)
+            prefs[Keys.ACTIVE_PROFILE_ID] = config.activeProfileId
         }
     }
 
     suspend fun saveLastChannelIndex(index: Int) {
         context.configDataStore.edit { prefs ->
             prefs[Keys.LAST_CHANNEL_INDEX] = index
+            val existing = PlaylistProfile.deserializeList(prefs[Keys.PLAYLIST_PROFILES_JSON])
+            val activeId = prefs[Keys.ACTIVE_PROFILE_ID].orEmpty()
+            if (existing.isNotEmpty() && activeId.isNotBlank()) {
+                val updated = existing.map { p ->
+                    if (p.id == activeId) p.copy(lastChannelIndex = index) else p
+                }
+                prefs[Keys.PLAYLIST_PROFILES_JSON] = PlaylistProfile.serializeList(updated)
+            }
         }
     }
 

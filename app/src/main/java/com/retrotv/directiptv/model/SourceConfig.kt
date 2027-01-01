@@ -1,5 +1,7 @@
 package com.retrotv.directiptv.model
 
+import java.util.UUID
+
 enum class M3uSourceMode {
     URL,
     FILE,
@@ -12,19 +14,25 @@ enum class XmltvSourceMode {
     FILE,
 }
 
-data class AppConfig(
+/**
+ * A single saved M3U + XMLTV source pair (only one profile is active at a time).
+ */
+data class PlaylistProfile(
+    val id: String = UUID.randomUUID().toString(),
+    val name: String = "",
     val m3uMode: M3uSourceMode = M3uSourceMode.URL,
     val m3uUrl: String = "",
+    val m3uUsername: String = "",
+    val m3uPassword: String = "",
     val m3uFileUri: String = "",
     val m3uFileName: String = "",
     val xmltvMode: XmltvSourceMode = XmltvSourceMode.DUMMY,
     val xmltvUrl: String = "",
+    val xmltvUsername: String = "",
+    val xmltvPassword: String = "",
     val xmltvFileUri: String = "",
     val xmltvFileName: String = "",
     val lastChannelIndex: Int = 0,
-    val hasCompletedInitialSetup: Boolean = false,
-    /** Empty string means auto-detect from device locale (falling back to English). */
-    val appLanguageCode: String = "",
 ) {
     fun hasValidM3uSource(): Boolean = when (m3uMode) {
         M3uSourceMode.DEMO -> true
@@ -36,5 +44,273 @@ data class AppConfig(
         XmltvSourceMode.DUMMY -> false
         XmltvSourceMode.URL -> xmltvUrl.isNotBlank()
         XmltvSourceMode.FILE -> xmltvFileUri.isNotBlank()
+    }
+
+    fun hasM3uCredentials(): Boolean =
+        m3uMode == M3uSourceMode.URL && (m3uUsername.isNotBlank() || m3uPassword.isNotBlank())
+
+    fun hasXmltvCredentials(): Boolean =
+        xmltvMode == XmltvSourceMode.URL && (xmltvUsername.isNotBlank() || xmltvPassword.isNotBlank())
+
+    private fun toJsonString(): String = buildString {
+        append('{')
+        appendField("id", id, first = true)
+        appendField("name", name)
+        appendField("m3uMode", m3uMode.name)
+        appendField("m3uUrl", m3uUrl)
+        appendField("m3uUsername", m3uUsername)
+        appendField("m3uPassword", m3uPassword)
+        appendField("m3uFileUri", m3uFileUri)
+        appendField("m3uFileName", m3uFileName)
+        appendField("xmltvMode", xmltvMode.name)
+        appendField("xmltvUrl", xmltvUrl)
+        appendField("xmltvUsername", xmltvUsername)
+        appendField("xmltvPassword", xmltvPassword)
+        appendField("xmltvFileUri", xmltvFileUri)
+        appendField("xmltvFileName", xmltvFileName)
+        append(",\"lastChannelIndex\":")
+        append(lastChannelIndex)
+        append('}')
+    }
+
+    companion object {
+        fun serializeList(list: List<PlaylistProfile>): String =
+            list.joinToString(prefix = "[", postfix = "]", separator = ",") { it.toJsonString() }
+
+        fun deserializeList(json: String?): List<PlaylistProfile> {
+            if (json.isNullOrBlank()) return emptyList()
+            return runCatching {
+                val parser = SimpleJsonArrayParser(json)
+                parser.parseObjectArray().map { map ->
+                    PlaylistProfile(
+                        id = map["id"]?.takeIf { it.isNotBlank() } ?: UUID.randomUUID().toString(),
+                        name = map["name"].orEmpty(),
+                        m3uMode = runCatching { M3uSourceMode.valueOf(map["m3uMode"].orEmpty()) }
+                            .getOrDefault(M3uSourceMode.URL),
+                        m3uUrl = map["m3uUrl"].orEmpty(),
+                        m3uUsername = map["m3uUsername"].orEmpty(),
+                        m3uPassword = map["m3uPassword"].orEmpty(),
+                        m3uFileUri = map["m3uFileUri"].orEmpty(),
+                        m3uFileName = map["m3uFileName"].orEmpty(),
+                        xmltvMode = runCatching { XmltvSourceMode.valueOf(map["xmltvMode"].orEmpty()) }
+                            .getOrDefault(XmltvSourceMode.DUMMY),
+                        xmltvUrl = map["xmltvUrl"].orEmpty(),
+                        xmltvUsername = map["xmltvUsername"].orEmpty(),
+                        xmltvPassword = map["xmltvPassword"].orEmpty(),
+                        xmltvFileUri = map["xmltvFileUri"].orEmpty(),
+                        xmltvFileName = map["xmltvFileName"].orEmpty(),
+                        lastChannelIndex = map["lastChannelIndex"]?.toIntOrNull() ?: 0,
+                    )
+                }
+            }.getOrDefault(emptyList())
+        }
+
+        private fun StringBuilder.appendField(key: String, value: String, first: Boolean = false) {
+            if (!first) append(',')
+            append('"').append(escapeJson(key)).append("\":\"").append(escapeJson(value)).append('"')
+        }
+
+        private fun escapeJson(s: String): String = buildString(s.length) {
+            for (ch in s) {
+                when (ch) {
+                    '\\' -> append("\\\\")
+                    '"' -> append("\\\"")
+                    '\n' -> append("\\n")
+                    '\r' -> append("\\r")
+                    '\t' -> append("\\t")
+                    else -> if (ch.code < 0x20) {
+                        append("\\u%04x".format(ch.code))
+                    } else {
+                        append(ch)
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Minimal pure-Kotlin JSON parser for flat arrays of objects (zero Android/org.json dependency).
+ */
+private class SimpleJsonArrayParser(private val src: String) {
+    private var i = 0
+
+    fun parseObjectArray(): List<Map<String, String>> {
+        val result = mutableListOf<Map<String, String>>()
+        skipWs()
+        if (!consume('[')) return result
+        skipWs()
+        if (peek() == ']') return result
+        while (i < src.length) {
+            skipWs()
+            result.add(parseObject())
+            skipWs()
+            if (consume(',')) continue
+            consume(']')
+            break
+        }
+        return result
+    }
+
+    private fun parseObject(): Map<String, String> {
+        val map = LinkedHashMap<String, String>()
+        if (!consume('{')) return map
+        skipWs()
+        if (consume('}')) return map
+        while (i < src.length) {
+            skipWs()
+            val key = parseString()
+            skipWs()
+            if (!consume(':')) break
+            skipWs()
+            val value = if (peek() == '"') parseString() else parsePrimitive()
+            map[key] = value
+            skipWs()
+            if (consume(',')) continue
+            consume('}')
+            break
+        }
+        return map
+    }
+
+    private fun parseString(): String {
+        if (!consume('"')) return ""
+        val sb = StringBuilder()
+        while (i < src.length) {
+            val ch = src[i++]
+            if (ch == '"') break
+            if (ch == '\\' && i < src.length) {
+                when (val esc = src[i++]) {
+                    '"', '\\', '/' -> sb.append(esc)
+                    'n' -> sb.append('\n')
+                    'r' -> sb.append('\r')
+                    't' -> sb.append('\t')
+                    'b' -> sb.append('\b')
+                    'f' -> sb.append('\u000C')
+                    'u' -> if (i + 4 <= src.length) {
+                        val hex = src.substring(i, i + 4)
+                        hex.toIntOrNull(16)?.let { sb.append(it.toChar()) }
+                        i += 4
+                    }
+                    else -> sb.append(esc)
+                }
+            } else {
+                sb.append(ch)
+            }
+        }
+        return sb.toString()
+    }
+
+    private fun parsePrimitive(): String {
+        val start = i
+        while (i < src.length && src[i] !in charArrayOf(',', '}', ']', ' ', '\n', '\r', '\t')) {
+            i++
+        }
+        val raw = src.substring(start, i)
+        return if (raw == "null") "" else raw
+    }
+
+    private fun skipWs() {
+        while (i < src.length && src[i].isWhitespace()) i++
+    }
+
+    private fun peek(): Char? = src.getOrNull(i)
+
+    private fun consume(expected: Char): Boolean {
+        if (i < src.length && src[i] == expected) {
+            i++
+            return true
+        }
+        return false
+    }
+}
+
+data class AppConfig(
+    val m3uMode: M3uSourceMode = M3uSourceMode.URL,
+    val m3uUrl: String = "",
+    val m3uUsername: String = "",
+    val m3uPassword: String = "",
+    val m3uFileUri: String = "",
+    val m3uFileName: String = "",
+    val xmltvMode: XmltvSourceMode = XmltvSourceMode.DUMMY,
+    val xmltvUrl: String = "",
+    val xmltvUsername: String = "",
+    val xmltvPassword: String = "",
+    val xmltvFileUri: String = "",
+    val xmltvFileName: String = "",
+    val lastChannelIndex: Int = 0,
+    val hasCompletedInitialSetup: Boolean = false,
+    /** Empty string means auto-detect from device locale (falling back to English). */
+    val appLanguageCode: String = "",
+    /** All saved M3U/XMLTV playlist profiles (only [activeProfileId] is used at a time). */
+    val profiles: List<PlaylistProfile> = emptyList(),
+    val activeProfileId: String = "",
+) {
+    val activeProfile: PlaylistProfile?
+        get() = profiles.firstOrNull { it.id == activeProfileId } ?: profiles.firstOrNull()
+
+    fun hasValidM3uSource(): Boolean = when (m3uMode) {
+        M3uSourceMode.DEMO -> true
+        M3uSourceMode.URL -> m3uUrl.isNotBlank()
+        M3uSourceMode.FILE -> m3uFileUri.isNotBlank()
+    }
+
+    fun hasValidXmltvSource(): Boolean = when (xmltvMode) {
+        XmltvSourceMode.DUMMY -> false
+        XmltvSourceMode.URL -> xmltvUrl.isNotBlank()
+        XmltvSourceMode.FILE -> xmltvFileUri.isNotBlank()
+    }
+
+    /**
+     * Produces a copy of [AppConfig] whose active fields mirror [profile], ensuring [profile]
+     * is stored in [profiles] and set as [activeProfileId].
+     */
+    fun withActiveProfile(profile: PlaylistProfile): AppConfig {
+        val updatedProfiles = if (profiles.any { it.id == profile.id }) {
+            profiles.map { if (it.id == profile.id) profile else it }
+        } else {
+            profiles + profile
+        }
+        return copy(
+            m3uMode = profile.m3uMode,
+            m3uUrl = profile.m3uUrl,
+            m3uUsername = profile.m3uUsername,
+            m3uPassword = profile.m3uPassword,
+            m3uFileUri = profile.m3uFileUri,
+            m3uFileName = profile.m3uFileName,
+            xmltvMode = profile.xmltvMode,
+            xmltvUrl = profile.xmltvUrl,
+            xmltvUsername = profile.xmltvUsername,
+            xmltvPassword = profile.xmltvPassword,
+            xmltvFileUri = profile.xmltvFileUri,
+            xmltvFileName = profile.xmltvFileName,
+            lastChannelIndex = profile.lastChannelIndex,
+            profiles = updatedProfiles,
+            activeProfileId = profile.id,
+        )
+    }
+
+    /**
+     * Extracts the currently configured inline fields as a [PlaylistProfile].
+     */
+    fun toProfileSnapshot(defaultName: String): PlaylistProfile {
+        val existing = activeProfile
+        return PlaylistProfile(
+            id = existing?.id ?: activeProfileId.ifBlank { UUID.randomUUID().toString() },
+            name = existing?.name?.takeIf { it.isNotBlank() } ?: defaultName,
+            m3uMode = m3uMode,
+            m3uUrl = m3uUrl,
+            m3uUsername = m3uUsername,
+            m3uPassword = m3uPassword,
+            m3uFileUri = m3uFileUri,
+            m3uFileName = m3uFileName,
+            xmltvMode = xmltvMode,
+            xmltvUrl = xmltvUrl,
+            xmltvUsername = xmltvUsername,
+            xmltvPassword = xmltvPassword,
+            xmltvFileUri = xmltvFileUri,
+            xmltvFileName = xmltvFileName,
+            lastChannelIndex = lastChannelIndex,
+        )
     }
 }

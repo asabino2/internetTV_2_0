@@ -1,0 +1,666 @@
+package com.retrotv.directiptv.ui.components
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.retrotv.directiptv.i18n.AppStrings
+import com.retrotv.directiptv.i18n.LocalAppStrings
+import com.retrotv.directiptv.model.M3uSourceMode
+import com.retrotv.directiptv.model.PlaylistProfile
+import com.retrotv.directiptv.model.XmltvSourceMode
+import com.retrotv.directiptv.ui.theme.RetroColors
+import com.retrotv.directiptv.ui.theme.directvRaisedBevel
+import com.retrotv.directiptv.ui.theme.directvSunkenBevel
+
+/**
+ * Retro DIRECTV beveled popup to manage multiple M3U / XMLTV playlist pairs:
+ * create new pairs, edit existing ones, delete, and select the single active pair.
+ */
+@Composable
+fun PlaylistManagerDialog(
+    profiles: List<PlaylistProfile>,
+    activeProfileId: String,
+    isLoading: Boolean,
+    onSelectProfile: (String) -> Unit,
+    onCreateNew: () -> Unit,
+    onEditProfile: (PlaylistProfile) -> Unit,
+    onDeleteProfile: (String) -> Unit,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val strings = LocalAppStrings.current
+    val initialFocus = remember { FocusRequester() }
+
+    LaunchedEffect(Unit) {
+        runCatching { initialFocus.requestFocus() }
+    }
+
+    Column(
+        modifier = modifier
+            .widthIn(min = 660.dp, max = 880.dp)
+            .background(RetroColors.PanelGrey)
+            .directvRaisedBevel(thickness = 3.dp)
+            .padding(4.dp),
+    ) {
+        // Navy Title Bar
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(RetroColors.DirectvNavy)
+                .padding(horizontal = 16.dp, vertical = 10.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = "${strings.playlistManagerTitle} (${profiles.size})",
+                color = RetroColors.TextWhite,
+                fontSize = 19.sp,
+                fontWeight = FontWeight.ExtraBold,
+            )
+            Text(
+                text = strings.backCloseShort,
+                color = RetroColors.FocusGoldBright,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.clickable { onDismiss() },
+            )
+        }
+
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+        ) {
+            Text(
+                text = strings.playlistManagerSubtitle,
+                color = RetroColors.TextDark,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.SemiBold,
+            )
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            // Profiles List Container
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 120.dp, max = 360.dp)
+                    .background(Color(0xFF6B737E))
+                    .directvSunkenBevel(thickness = 2.dp)
+                    .verticalScroll(rememberScrollState())
+                    .padding(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                if (profiles.isEmpty()) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 26.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = strings.playlistEmptyMessage,
+                            color = RetroColors.TextWhite,
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
+                } else {
+                    profiles.forEachIndexed { idx, profile ->
+                        val isActive = profile.id == activeProfileId
+                        PlaylistProfileRow(
+                            profile = profile,
+                            index = idx,
+                            isActive = isActive,
+                            isLoading = isLoading,
+                            strings = strings,
+                            selectFocusRequester = if (idx == 0) initialFocus else null,
+                            onSelect = { onSelectProfile(profile.id) },
+                            onEdit = { onEditProfile(profile) },
+                            onDelete = { onDeleteProfile(profile.id) },
+                        )
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            // Bottom Action Bar
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                RetroActionButton(
+                    label = "+ ${strings.playlistNewBtn}",
+                    highlighted = true,
+                    enabled = !isLoading,
+                    onClick = onCreateNew,
+                    modifier = if (profiles.isEmpty()) Modifier.focusRequester(initialFocus) else Modifier,
+                )
+                RetroActionButton(
+                    label = strings.playlistCloseBtn,
+                    highlighted = false,
+                    enabled = !isLoading,
+                    onClick = onDismiss,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun PlaylistProfileRow(
+    profile: PlaylistProfile,
+    index: Int,
+    isActive: Boolean,
+    isLoading: Boolean,
+    strings: AppStrings,
+    selectFocusRequester: FocusRequester?,
+    onSelect: () -> Unit,
+    onEdit: () -> Unit,
+    onDelete: () -> Unit,
+) {
+    val displayTitle = profile.name.trim().ifBlank { "${strings.playlistDefaultNamePrefix} ${index + 1}" }
+    val m3uSummary = when (profile.m3uMode) {
+        M3uSourceMode.URL -> buildString {
+            append("URL: ")
+            append(profile.m3uUrl.ifBlank { "—" })
+            if (profile.hasM3uCredentials()) append(" [Auth]")
+        }
+        M3uSourceMode.FILE -> "File: ${profile.m3uFileName.ifBlank { profile.m3uFileUri.ifBlank { "—" } }}"
+        M3uSourceMode.DEMO -> strings.modeDemo
+    }
+    val xmltvSummary = when (profile.xmltvMode) {
+        XmltvSourceMode.DUMMY -> strings.dummyXmltvTag
+        XmltvSourceMode.URL -> buildString {
+            append("XMLTV URL: ")
+            append(profile.xmltvUrl.ifBlank { "—" })
+            if (profile.hasXmltvCredentials()) append(" [Auth]")
+        }
+        XmltvSourceMode.FILE -> "XMLTV: ${profile.xmltvFileName.ifBlank { profile.xmltvFileUri.ifBlank { "—" } }}"
+    }
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(if (isActive) Color(0xFFC5D5E8) else Color(0xFFB3BBC6))
+            .directvRaisedBevel(thickness = 1.5.dp)
+            .padding(horizontal = 10.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    text = displayTitle,
+                    color = RetroColors.TextBlack,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (isActive) {
+                    Box(
+                        modifier = Modifier
+                            .background(RetroColors.DirectvNavy)
+                            .padding(horizontal = 7.dp, vertical = 2.dp),
+                    ) {
+                        Text(
+                            text = strings.activeBadge,
+                            color = RetroColors.FocusGoldBright,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                        )
+                    }
+                }
+            }
+            Spacer(modifier = Modifier.height(2.dp))
+            Text(
+                text = m3uSummary,
+                color = RetroColors.DirectvNavyDark,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = xmltvSummary,
+                color = RetroColors.TextDark,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            RetroActionButton(
+                label = strings.playlistSelectBtn,
+                highlighted = !isActive,
+                enabled = !isLoading,
+                onClick = onSelect,
+                modifier = if (selectFocusRequester != null) Modifier.focusRequester(selectFocusRequester) else Modifier,
+            )
+            RetroActionButton(
+                label = strings.playlistEditBtn,
+                highlighted = false,
+                enabled = !isLoading,
+                onClick = onEdit,
+            )
+            RetroActionButton(
+                label = strings.playlistDeleteBtn,
+                highlighted = false,
+                enabled = !isLoading,
+                onClick = onDelete,
+            )
+        }
+    }
+}
+
+/**
+ * Retro DIRECTV beveled Create / Edit Playlist Profile popup.
+ * Includes all M3U & XMLTV options (URL, local file, Demo, Dummy XMLTV) PLUS
+ * optional Username & Password inputs that ONLY appear when URL mode is selected.
+ */
+@Composable
+fun PlaylistEditorDialog(
+    profile: PlaylistProfile,
+    isCreatingNew: Boolean,
+    errorMessage: String?,
+    isLoading: Boolean,
+    onUpdateProfile: (PlaylistProfile) -> Unit,
+    onPickM3uFile: () -> Unit,
+    onPickXmltvFile: () -> Unit,
+    onSaveAndUse: () -> Unit,
+    onSaveOnly: () -> Unit,
+    onCancel: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val strings = LocalAppStrings.current
+    val initialFocus = remember { FocusRequester() }
+
+    LaunchedEffect(Unit) {
+        runCatching { initialFocus.requestFocus() }
+    }
+
+    Column(
+        modifier = modifier
+            .widthIn(min = 680.dp, max = 900.dp)
+            .background(RetroColors.PanelGrey)
+            .directvRaisedBevel(thickness = 3.dp)
+            .padding(4.dp),
+    ) {
+        // Navy Title Bar
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(RetroColors.DirectvNavy)
+                .padding(horizontal = 16.dp, vertical = 10.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = if (isCreatingNew) strings.playlistEditorCreateTitle else strings.playlistEditorEditTitle,
+                color = RetroColors.TextWhite,
+                fontSize = 19.sp,
+                fontWeight = FontWeight.ExtraBold,
+            )
+            Text(
+                text = strings.backCloseShort,
+                color = RetroColors.FocusGoldBright,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.clickable { onCancel() },
+            )
+        }
+
+        // Scrollable Editor Body
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(max = 430.dp)
+                .verticalScroll(rememberScrollState())
+                .padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            // Profile Name Section
+            RetroSettingsSection(title = strings.playlistNameLabel) {
+                RetroTextInput(
+                    value = profile.name,
+                    onValueChange = { onUpdateProfile(profile.copy(name = it)) },
+                    placeholder = strings.playlistNamePlaceholder,
+                    modifier = Modifier.focusRequester(initialFocus),
+                )
+            }
+
+            // Section 1: M3U Source
+            RetroSettingsSection(title = strings.sectionM3uTitle) {
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    RetroChoiceButton(
+                        label = strings.modeUrl,
+                        selected = profile.m3uMode == M3uSourceMode.URL,
+                        onClick = { onUpdateProfile(profile.copy(m3uMode = M3uSourceMode.URL)) },
+                    )
+                    RetroChoiceButton(
+                        label = strings.modeLocalFile,
+                        selected = profile.m3uMode == M3uSourceMode.FILE,
+                        onClick = { onUpdateProfile(profile.copy(m3uMode = M3uSourceMode.FILE)) },
+                    )
+                    RetroChoiceButton(
+                        label = strings.modeDemo,
+                        selected = profile.m3uMode == M3uSourceMode.DEMO,
+                        onClick = { onUpdateProfile(profile.copy(m3uMode = M3uSourceMode.DEMO)) },
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                when (profile.m3uMode) {
+                    M3uSourceMode.URL -> {
+                        Text(
+                            text = strings.m3uUrlLabel,
+                            color = RetroColors.TextBlack,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold,
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        RetroTextInput(
+                            value = profile.m3uUrl,
+                            onValueChange = { onUpdateProfile(profile.copy(m3uUrl = it)) },
+                            placeholder = "https://example.com/playlist.m3u",
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        // Optional Username & Password — ONLY visible when URL mode is chosen
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = strings.urlUsernameLabel,
+                                    color = RetroColors.TextDark,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                                Spacer(modifier = Modifier.height(3.dp))
+                                RetroTextInput(
+                                    value = profile.m3uUsername,
+                                    onValueChange = { onUpdateProfile(profile.copy(m3uUsername = it)) },
+                                    placeholder = strings.urlUsernamePlaceholder,
+                                )
+                            }
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = strings.urlPasswordLabel,
+                                    color = RetroColors.TextDark,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                                Spacer(modifier = Modifier.height(3.dp))
+                                RetroTextInput(
+                                    value = profile.m3uPassword,
+                                    onValueChange = { onUpdateProfile(profile.copy(m3uPassword = it)) },
+                                    placeholder = strings.urlPasswordPlaceholder,
+                                    isPassword = true,
+                                )
+                            }
+                        }
+                    }
+
+                    M3uSourceMode.FILE -> {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            RetroActionButton(
+                                label = strings.pickM3uFileBtn,
+                                highlighted = false,
+                                onClick = onPickM3uFile,
+                            )
+                            Text(
+                                text = profile.m3uFileName.ifBlank {
+                                    profile.m3uFileUri.ifBlank { strings.noFileSelected }
+                                },
+                                color = RetroColors.DirectvNavyDark,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            text = strings.manualPathLabel,
+                            color = RetroColors.TextDark,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        Spacer(modifier = Modifier.height(3.dp))
+                        RetroTextInput(
+                            value = profile.m3uFileUri,
+                            onValueChange = { onUpdateProfile(profile.copy(m3uFileUri = it)) },
+                            placeholder = "/sdcard/Download/channels.m3u",
+                        )
+                    }
+
+                    M3uSourceMode.DEMO -> {
+                        Text(
+                            text = strings.demoModeDescription,
+                            color = RetroColors.DirectvNavyDark,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
+                }
+            }
+
+            // Section 2: XMLTV Source
+            RetroSettingsSection(title = strings.sectionXmltvTitle) {
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    RetroChoiceButton(
+                        label = strings.modeDummyXmltv,
+                        selected = profile.xmltvMode == XmltvSourceMode.DUMMY,
+                        onClick = { onUpdateProfile(profile.copy(xmltvMode = XmltvSourceMode.DUMMY)) },
+                    )
+                    RetroChoiceButton(
+                        label = strings.modeXmltvUrl,
+                        selected = profile.xmltvMode == XmltvSourceMode.URL,
+                        onClick = { onUpdateProfile(profile.copy(xmltvMode = XmltvSourceMode.URL)) },
+                    )
+                    RetroChoiceButton(
+                        label = strings.modeXmltvFile,
+                        selected = profile.xmltvMode == XmltvSourceMode.FILE,
+                        onClick = { onUpdateProfile(profile.copy(xmltvMode = XmltvSourceMode.FILE)) },
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                when (profile.xmltvMode) {
+                    XmltvSourceMode.DUMMY -> {
+                        Text(
+                            text = strings.dummyXmltvDescription,
+                            color = RetroColors.DirectvNavyDark,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
+
+                    XmltvSourceMode.URL -> {
+                        Text(
+                            text = strings.xmltvUrlLabel,
+                            color = RetroColors.TextBlack,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold,
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        RetroTextInput(
+                            value = profile.xmltvUrl,
+                            onValueChange = { onUpdateProfile(profile.copy(xmltvUrl = it)) },
+                            placeholder = "https://example.com/epg.xml.gz",
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        // Optional Username & Password — ONLY visible when XMLTV URL mode is chosen
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = strings.urlUsernameLabel,
+                                    color = RetroColors.TextDark,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                                Spacer(modifier = Modifier.height(3.dp))
+                                RetroTextInput(
+                                    value = profile.xmltvUsername,
+                                    onValueChange = { onUpdateProfile(profile.copy(xmltvUsername = it)) },
+                                    placeholder = strings.urlUsernamePlaceholder,
+                                )
+                            }
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = strings.urlPasswordLabel,
+                                    color = RetroColors.TextDark,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                                Spacer(modifier = Modifier.height(3.dp))
+                                RetroTextInput(
+                                    value = profile.xmltvPassword,
+                                    onValueChange = { onUpdateProfile(profile.copy(xmltvPassword = it)) },
+                                    placeholder = strings.urlPasswordPlaceholder,
+                                    isPassword = true,
+                                )
+                            }
+                        }
+                    }
+
+                    XmltvSourceMode.FILE -> {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            RetroActionButton(
+                                label = strings.pickXmltvFileBtn,
+                                highlighted = false,
+                                onClick = onPickXmltvFile,
+                            )
+                            Text(
+                                text = profile.xmltvFileName.ifBlank {
+                                    profile.xmltvFileUri.ifBlank { strings.noXmltvFileSelected }
+                                },
+                                color = RetroColors.DirectvNavyDark,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            text = strings.manualXmltvPathLabel,
+                            color = RetroColors.TextDark,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        Spacer(modifier = Modifier.height(3.dp))
+                        RetroTextInput(
+                            value = profile.xmltvFileUri,
+                            onValueChange = { onUpdateProfile(profile.copy(xmltvFileUri = it)) },
+                            placeholder = "/sdcard/Download/epg.xml",
+                        )
+                    }
+                }
+            }
+
+            // Validation Error Banner
+            if (!errorMessage.isNullOrBlank()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(Color(0xFF8B2222))
+                        .directvSunkenBevel(thickness = 2.dp)
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                ) {
+                    Text(
+                        text = "${strings.errorPrefix}: $errorMessage",
+                        color = RetroColors.TextWhite,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+            }
+        }
+
+        // Bottom Action Bar
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(RetroColors.PanelGreyDark)
+                .directvRaisedBevel(thickness = 1.5.dp)
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                RetroActionButton(
+                    label = strings.playlistSaveAndUseBtn,
+                    highlighted = true,
+                    enabled = !isLoading,
+                    onClick = onSaveAndUse,
+                )
+                RetroActionButton(
+                    label = strings.playlistSaveOnlyBtn,
+                    highlighted = false,
+                    enabled = !isLoading,
+                    onClick = onSaveOnly,
+                )
+            }
+            RetroActionButton(
+                label = strings.playlistCancelBtn,
+                highlighted = false,
+                enabled = !isLoading,
+                onClick = onCancel,
+            )
+        }
+    }
+}

@@ -12,8 +12,9 @@ Built with **Kotlin**, **Jetpack Compose**, and **AndroidX Media3 (ExoPlayer)**,
 
 ## Key Features
 
-- **Flexible M3U Playlist Support**
-  - Load playlists from an **HTTP/HTTPS URL**, a **local file** (`.m3u` / `.m3u8` via Android Storage Access Framework or manual local path), or the built-in **Demo Channels** mode for instant testing.
+- **Multi-Playlist M3U / XMLTV Manager & Optional URL Authentication**
+  - Save, edit, delete, and switch between multiple M3U + XMLTV source pairs (with one active pair loaded at a time).
+  - Supports **HTTP/HTTPS URLs** (with optional **Username** and **Password** Basic authentication when URL mode is selected), **local files** (`.m3u` / `.m3u8` / `.xml` / `.xml.gz`), built-in **Demo Channels**, and automatic **Dummy XMLTV**.
   - Supports `#EXTINF` metadata (`tvg-id`, `tvg-name`, `tvg-logo`, `tvg-chno`, `group-title`) and `#EXTVLCOPT` (`http-user-agent`, `http-referrer`).
 - **XMLTV Guide & Automatic Dummy XMLTV**
   - Load Electronic Program Guide data from an **HTTP/HTTPS URL** or **local file**, with automatic detection for both plain `.xml` and GZIP-compressed `.xml.gz` files.
@@ -147,6 +148,15 @@ adb install -r app/build/outputs/apk/release/app-release.apk
 ---
 
 ## Changelog
+
+### v1.0.0
+- **Multiple M3U / XMLTV Playlist Manager**:
+  - Added a **Manage Playlists** button and modal dialog in Receiver Settings allowing users to **create**, **edit**, **delete**, and **select** between multiple saved M3U/XMLTV pairs (with one active M3U/XMLTV pair used at a time, and seamless automatic migration from earlier single-playlist settings).
+  - Built a dedicated **Create / Edit Playlist** popup containing all M3U and XMLTV configuration options (M3U URL, local M3U file, Demo channels, XMLTV URL, local XMLTV file, and automatic Dummy XMLTV) plus a custom profile name.
+- **Optional URL Username & Password Authentication**:
+  - Added optional **Username** and **Password** fields inside the Create/Edit Playlist popup (and Receiver Settings) that appear **only when URL mode is selected** for M3U or XMLTV sources.
+  - Automatically applies HTTP Basic authentication when downloading authenticated M3U/XMLTV URLs and when streaming channels hosted on the same authenticated M3U server.
+  - Fully localized across all 10 supported languages.
 
 ### v0.1.1
 - **Rebranding to Internet TV Neo**: Renamed the application to **Internet TV Neo** across launcher icons, Android TV Leanback banner, settings header, stats dialog, `README.md`, and all 10 localized languages, with the new `@TV INTERNET TV NEO` logo.

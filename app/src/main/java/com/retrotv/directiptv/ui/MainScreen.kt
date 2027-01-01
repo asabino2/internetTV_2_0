@@ -39,6 +39,8 @@ import com.retrotv.directiptv.player.PlaybackStatus
 import com.retrotv.directiptv.ui.components.ChannelBannerOverlay
 import com.retrotv.directiptv.ui.components.DirectvEpgOverlay
 import com.retrotv.directiptv.ui.components.MediaMetadataOverlay
+import com.retrotv.directiptv.ui.components.PlaylistEditorDialog
+import com.retrotv.directiptv.ui.components.PlaylistManagerDialog
 import com.retrotv.directiptv.ui.components.RadioVisualizerOverlay
 import com.retrotv.directiptv.ui.components.SettingsOverlay
 import com.retrotv.directiptv.ui.components.StreamStatsDialog
@@ -103,14 +105,18 @@ fun MainScreen(
                     },
             )
 
+            val isSettingsStack = state.overlayMode == OverlayMode.SETTINGS ||
+                state.overlayMode == OverlayMode.PLAYLIST_MANAGER ||
+                state.overlayMode == OverlayMode.PLAYLIST_EDITOR ||
+                state.overlayMode == OverlayMode.LANGUAGE_DIALOG
+
             // 1b. Radio / Audio-Only Animated Visualizer (shown when channel has audio only, no video)
             if (currentChannel != null &&
                 state.playerState.isAudioOnly &&
                 state.playerState.status == PlaybackStatus.PLAYING &&
                 state.overlayMode != OverlayMode.TELETEXT &&
                 state.overlayMode != OverlayMode.EPG &&
-                state.overlayMode != OverlayMode.SETTINGS &&
-                state.overlayMode != OverlayMode.LANGUAGE_DIALOG
+                !isSettingsStack
             ) {
                 RadioVisualizerOverlay(
                     channel = currentChannel,
@@ -125,8 +131,7 @@ fun MainScreen(
                 state.playerState.mediaMetadata.hasDisplayableInfo() &&
                 state.overlayMode != OverlayMode.TELETEXT &&
                 state.overlayMode != OverlayMode.EPG &&
-                state.overlayMode != OverlayMode.SETTINGS &&
-                state.overlayMode != OverlayMode.LANGUAGE_DIALOG
+                !isSettingsStack
             ) {
                 MediaMetadataOverlay(
                     metadata = state.playerState.mediaMetadata,
@@ -138,8 +143,7 @@ fun MainScreen(
             if (currentChannel != null &&
                 state.overlayMode != OverlayMode.TELETEXT &&
                 state.overlayMode != OverlayMode.EPG &&
-                state.overlayMode != OverlayMode.SETTINGS &&
-                state.overlayMode != OverlayMode.LANGUAGE_DIALOG
+                !isSettingsStack
             ) {
                 when (state.playerState.status) {
                     PlaybackStatus.BUFFERING -> {
@@ -306,8 +310,8 @@ fun MainScreen(
                 )
             }
 
-            // 8. Late-90s DIRECTV Settings Overlay (Icon 5)
-            if (state.overlayMode == OverlayMode.SETTINGS || state.overlayMode == OverlayMode.LANGUAGE_DIALOG) {
+            // 8. Late-90s DIRECTV Settings Overlay (Icon 7)
+            if (isSettingsStack) {
                 val canReload = state.draftConfig.hasValidM3uSource() || state.config.hasValidM3uSource()
                 SettingsOverlay(
                     config = state.draftConfig,
@@ -323,9 +327,56 @@ fun MainScreen(
                     onSaveAndLoad = { viewModel.saveAndLoadConfig(it) },
                     onLoadDemo = { viewModel.loadDemoQuick() },
                     onReloadList = { viewModel.reloadCurrentList() },
+                    onOpenPlaylistManager = { viewModel.openPlaylistManager() },
                     onOpenLanguageSelector = { viewModel.openLanguageDialog() },
                     onDismiss = { viewModel.dismissSettings() },
                 )
+            }
+
+            // 8b. Multi-Playlist Manager Popup (Create / Edit / Delete / Select M3U+XMLTV pair)
+            if (state.overlayMode == OverlayMode.PLAYLIST_MANAGER ||
+                state.overlayMode == OverlayMode.PLAYLIST_EDITOR
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(Color(0x99000000)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    PlaylistManagerDialog(
+                        profiles = state.config.profiles,
+                        activeProfileId = state.config.activeProfileId,
+                        isLoading = state.isLoadingContent,
+                        onSelectProfile = { id -> viewModel.selectPlaylistProfile(id) },
+                        onCreateNew = { viewModel.openCreatePlaylistDialog() },
+                        onEditProfile = { prof -> viewModel.openEditPlaylistDialog(prof) },
+                        onDeleteProfile = { id -> viewModel.deletePlaylistProfile(id) },
+                        onDismiss = { viewModel.closePlaylistManager() },
+                    )
+                }
+            }
+
+            // 8c. Create / Edit Playlist Profile Popup (includes optional URL Username & Password)
+            if (state.overlayMode == OverlayMode.PLAYLIST_EDITOR && state.editingProfile != null) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(Color(0xAA000000)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    PlaylistEditorDialog(
+                        profile = state.editingProfile!!,
+                        isCreatingNew = state.isCreatingNewProfile,
+                        errorMessage = state.editorErrorMessage,
+                        isLoading = state.isLoadingContent,
+                        onUpdateProfile = { viewModel.updateEditingProfile(it) },
+                        onPickM3uFile = onPickM3uFile,
+                        onPickXmltvFile = onPickXmltvFile,
+                        onSaveAndUse = { viewModel.saveEditingProfile(activateImmediately = true) },
+                        onSaveOnly = { viewModel.saveEditingProfile(activateImmediately = false) },
+                        onCancel = { viewModel.closePlaylistEditor() },
+                    )
+                }
             }
 
             // 9. App Language Selector Popup (10 supported languages)

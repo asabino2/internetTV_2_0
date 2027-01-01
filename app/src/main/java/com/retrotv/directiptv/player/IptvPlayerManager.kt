@@ -73,6 +73,7 @@ import com.retrotv.directiptv.teletext.TeletextUiSnapshot
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import okhttp3.Credentials
 import okhttp3.OkHttpClient
 import java.net.ConnectException
 import java.net.SocketTimeoutException
@@ -119,6 +120,8 @@ class IptvPlayerManager(
 ) {
     private var strings: AppStrings = initialStrings
     private var currentChannel: Channel? = null
+    private var activeAuthHost: String? = null
+    private var activeAuthHeader: String? = null
     private var isAutoReconnecting: Boolean = false
     private var reconnectAttempt: Int = 0
     private var estimatedBandwidthBps: Long = 0L
@@ -448,6 +451,20 @@ class IptvPlayerManager(
         refreshTracks(player.currentTracks)
     }
 
+    /**
+     * Configures optional HTTP Basic credentials inherited from the active M3U URL profile.
+     * Credentials are only sent to streams hosted on the same host as the M3U URL.
+     */
+    fun setStreamCredentials(m3uUrl: String, username: String, password: String) {
+        if (username.isBlank() && password.isBlank()) {
+            activeAuthHost = null
+            activeAuthHeader = null
+            return
+        }
+        activeAuthHost = runCatching { Uri.parse(m3uUrl.trim()).host?.lowercase(Locale.US) }.getOrNull()
+        activeAuthHeader = Credentials.basic(username, password)
+    }
+
     fun playChannel(channel: Channel) {
         currentChannel = channel
         isAutoReconnecting = false
@@ -619,6 +636,16 @@ class IptvPlayerManager(
         // Request ICY in-stream metadata for Shoutcast/Icecast MP3/AAC radio streams
         if (!isHlsUrl(channel.streamUrl)) {
             headers["Icy-MetaData"] = "1"
+        }
+        val authHdr = activeAuthHeader
+        val authHost = activeAuthHost
+        if (authHdr != null && !authHost.isNullOrBlank()) {
+            val streamUri = runCatching { Uri.parse(channel.streamUrl) }.getOrNull()
+            val streamHost = streamUri?.host?.lowercase(Locale.US)
+            val hasEmbeddedAuth = !streamUri?.userInfo.isNullOrBlank()
+            if (!hasEmbeddedAuth && streamHost == authHost) {
+                headers["Authorization"] = authHdr
+            }
         }
         okHttpDataSourceFactory.setDefaultRequestProperties(headers)
         okHttpDataSourceFactory.setUserAgent(

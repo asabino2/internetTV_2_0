@@ -17,6 +17,7 @@ import com.retrotv.directiptv.model.AppConfig
 import com.retrotv.directiptv.model.Channel
 import com.retrotv.directiptv.model.EpgData
 import com.retrotv.directiptv.model.M3uSourceMode
+import com.retrotv.directiptv.model.PlaylistProfile
 import com.retrotv.directiptv.model.XmltvSourceMode
 import com.retrotv.directiptv.player.IptvPlayerManager
 import com.retrotv.directiptv.player.PlayerStateSnapshot
@@ -47,6 +48,8 @@ enum class OverlayMode {
     TELETEXT,
     EPG,
     SETTINGS,
+    PLAYLIST_MANAGER,
+    PLAYLIST_EDITOR,
     LANGUAGE_DIALOG,
 }
 
@@ -66,6 +69,9 @@ data class MainUiState(
     val nowMs: Long = System.currentTimeMillis(),
     val config: AppConfig = AppConfig(),
     val draftConfig: AppConfig = AppConfig(),
+    val editingProfile: PlaylistProfile? = null,
+    val isCreatingNewProfile: Boolean = false,
+    val editorErrorMessage: String? = null,
     val isLoadingContent: Boolean = false,
     val statusMessage: String? = null,
     val errorMessage: String? = null,
@@ -180,46 +186,77 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun reportFilePickerUnavailable(isM3u: Boolean) {
         val s = _uiState.value.strings
-        _uiState.update {
-            it.copy(
-                errorMessage = if (isM3u) s.filePickerUnavailableM3u else s.filePickerUnavailableXmltv
-            )
+        val msg = if (isM3u) s.filePickerUnavailableM3u else s.filePickerUnavailableXmltv
+        _uiState.update { state ->
+            if (state.overlayMode == OverlayMode.PLAYLIST_EDITOR) {
+                state.copy(editorErrorMessage = msg)
+            } else {
+                state.copy(errorMessage = msg)
+            }
         }
     }
 
     fun onM3uFilePicked(uriString: String, displayName: String) {
         _uiState.update { state ->
-            state.copy(
-                draftConfig = state.draftConfig.copy(
-                    m3uMode = M3uSourceMode.FILE,
-                    m3uFileUri = uriString,
-                    m3uFileName = displayName,
-                ),
-                errorMessage = null,
-            )
+            if (state.overlayMode == OverlayMode.PLAYLIST_EDITOR && state.editingProfile != null) {
+                state.copy(
+                    editingProfile = state.editingProfile.copy(
+                        m3uMode = M3uSourceMode.FILE,
+                        m3uFileUri = uriString,
+                        m3uFileName = displayName,
+                    ),
+                    editorErrorMessage = null,
+                )
+            } else {
+                state.copy(
+                    draftConfig = state.draftConfig.copy(
+                        m3uMode = M3uSourceMode.FILE,
+                        m3uFileUri = uriString,
+                        m3uFileName = displayName,
+                    ),
+                    errorMessage = null,
+                )
+            }
         }
     }
 
     fun onXmltvFilePicked(uriString: String, displayName: String) {
         _uiState.update { state ->
-            state.copy(
-                draftConfig = state.draftConfig.copy(
-                    xmltvMode = XmltvSourceMode.FILE,
-                    xmltvFileUri = uriString,
-                    xmltvFileName = displayName,
-                ),
-                errorMessage = null,
-            )
+            if (state.overlayMode == OverlayMode.PLAYLIST_EDITOR && state.editingProfile != null) {
+                state.copy(
+                    editingProfile = state.editingProfile.copy(
+                        xmltvMode = XmltvSourceMode.FILE,
+                        xmltvFileUri = uriString,
+                        xmltvFileName = displayName,
+                    ),
+                    editorErrorMessage = null,
+                )
+            } else {
+                state.copy(
+                    draftConfig = state.draftConfig.copy(
+                        xmltvMode = XmltvSourceMode.FILE,
+                        xmltvFileUri = uriString,
+                        xmltvFileName = displayName,
+                    ),
+                    errorMessage = null,
+                )
+            }
         }
     }
 
     fun saveAndLoadConfig(configToSave: AppConfig) {
         val s = _uiState.value.strings
-        val normalized = configToSave.copy(hasCompletedInitialSetup = true)
-        if (!normalized.hasValidM3uSource()) {
+        if (!configToSave.hasValidM3uSource()) {
             _uiState.update { it.copy(errorMessage = s.invalidM3uError) }
             return
         }
+        val defaultName = when (configToSave.m3uMode) {
+            M3uSourceMode.DEMO -> s.modeDemo
+            M3uSourceMode.FILE -> configToSave.m3uFileName.ifBlank { "${s.playlistDefaultNamePrefix} 1" }
+            M3uSourceMode.URL -> "${s.playlistDefaultNamePrefix} ${(configToSave.profiles.size).coerceAtLeast(1)}"
+        }
+        val activeProf = configToSave.toProfileSnapshot(defaultName)
+        val normalized = configToSave.withActiveProfile(activeProf).copy(hasCompletedInitialSetup = true)
         viewModelScope.launch {
             configRepository.saveConfig(normalized)
             loadPlaylistAndEpg(normalized, keepSettingsOpenOnError = true)
@@ -232,14 +269,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun reloadCurrentList() {
         val state = _uiState.value
         val s = state.strings
-        val targetConfig = when {
-            state.draftConfig.hasValidM3uSource() -> state.draftConfig.copy(hasCompletedInitialSetup = true)
+        val rawConfig = when {
+            state.draftConfig.hasValidM3uSource() -> state.draftConfig
             state.config.hasValidM3uSource() -> state.config
             else -> {
                 _uiState.update { it.copy(errorMessage = s.invalidM3uError) }
                 return
             }
         }
+        val activeProf = rawConfig.toProfileSnapshot("${s.playlistDefaultNamePrefix} 1")
+        val targetConfig = rawConfig.withActiveProfile(activeProf).copy(hasCompletedInitialSetup = true)
         viewModelScope.launch {
             configRepository.saveConfig(targetConfig)
             loadPlaylistAndEpg(
@@ -251,13 +290,216 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun loadDemoQuick() {
-        val demoConfig = _uiState.value.draftConfig.copy(
+        val state = _uiState.value
+        val s = state.strings
+        val existingDemo = state.config.profiles.firstOrNull { it.m3uMode == M3uSourceMode.DEMO }
+        val demoProfile = existingDemo ?: PlaylistProfile(
+            name = s.modeDemo,
             m3uMode = M3uSourceMode.DEMO,
             xmltvMode = XmltvSourceMode.DUMMY,
-            hasCompletedInitialSetup = true,
         )
+        val demoConfig = state.config.withActiveProfile(demoProfile).copy(hasCompletedInitialSetup = true)
         _uiState.update { it.copy(draftConfig = demoConfig) }
-        saveAndLoadConfig(demoConfig)
+        viewModelScope.launch {
+            configRepository.saveConfig(demoConfig)
+            loadPlaylistAndEpg(demoConfig, keepSettingsOpenOnError = true)
+        }
+    }
+
+    // --- Multi-Playlist Profile Manager & Editor ---
+
+    fun openPlaylistManager() {
+        _uiState.update {
+            it.copy(
+                overlayMode = OverlayMode.PLAYLIST_MANAGER,
+                editorErrorMessage = null,
+            )
+        }
+    }
+
+    fun closePlaylistManager() {
+        _uiState.update {
+            it.copy(
+                overlayMode = OverlayMode.SETTINGS,
+                editorErrorMessage = null,
+            )
+        }
+    }
+
+    fun openCreatePlaylistDialog() {
+        val state = _uiState.value
+        val s = state.strings
+        val nextNum = state.config.profiles.size + 1
+        _uiState.update {
+            it.copy(
+                editingProfile = PlaylistProfile(
+                    name = "${s.playlistDefaultNamePrefix} $nextNum",
+                    m3uMode = M3uSourceMode.URL,
+                    xmltvMode = XmltvSourceMode.DUMMY,
+                ),
+                isCreatingNewProfile = true,
+                editorErrorMessage = null,
+                overlayMode = OverlayMode.PLAYLIST_EDITOR,
+            )
+        }
+    }
+
+    fun openEditPlaylistDialog(profile: PlaylistProfile) {
+        _uiState.update {
+            it.copy(
+                editingProfile = profile,
+                isCreatingNewProfile = false,
+                editorErrorMessage = null,
+                overlayMode = OverlayMode.PLAYLIST_EDITOR,
+            )
+        }
+    }
+
+    fun updateEditingProfile(updated: PlaylistProfile) {
+        _uiState.update {
+            it.copy(
+                editingProfile = updated,
+                editorErrorMessage = null,
+            )
+        }
+    }
+
+    fun closePlaylistEditor() {
+        _uiState.update {
+            it.copy(
+                editingProfile = null,
+                editorErrorMessage = null,
+                overlayMode = OverlayMode.PLAYLIST_MANAGER,
+            )
+        }
+    }
+
+    fun saveEditingProfile(activateImmediately: Boolean) {
+        val state = _uiState.value
+        val s = state.strings
+        val draft = state.editingProfile ?: return
+        if (!draft.hasValidM3uSource()) {
+            _uiState.update { it.copy(editorErrorMessage = s.invalidM3uError) }
+            return
+        }
+
+        val fallbackName = when (draft.m3uMode) {
+            M3uSourceMode.DEMO -> s.modeDemo
+            M3uSourceMode.FILE -> draft.m3uFileName.ifBlank { "${s.playlistDefaultNamePrefix} ${state.config.profiles.size + 1}" }
+            M3uSourceMode.URL -> "${s.playlistDefaultNamePrefix} ${state.config.profiles.size + 1}"
+        }
+        val cleanProfile = draft.copy(
+            name = draft.name.trim().ifBlank { fallbackName },
+            m3uUrl = draft.m3uUrl.trim(),
+            m3uUsername = if (draft.m3uMode == M3uSourceMode.URL) draft.m3uUsername.trim() else "",
+            m3uPassword = if (draft.m3uMode == M3uSourceMode.URL) draft.m3uPassword else "",
+            xmltvUrl = draft.xmltvUrl.trim(),
+            xmltvUsername = if (draft.xmltvMode == XmltvSourceMode.URL) draft.xmltvUsername.trim() else "",
+            xmltvPassword = if (draft.xmltvMode == XmltvSourceMode.URL) draft.xmltvPassword else "",
+        )
+
+        val currentProfiles = state.config.profiles
+        val updatedProfiles = if (currentProfiles.any { it.id == cleanProfile.id }) {
+            currentProfiles.map { if (it.id == cleanProfile.id) cleanProfile else it }
+        } else {
+            currentProfiles + cleanProfile
+        }
+
+        val shouldActivate = activateImmediately || updatedProfiles.size == 1
+        val isEditingActive = state.config.activeProfileId == cleanProfile.id
+
+        val updatedConfig = when {
+            shouldActivate || isEditingActive -> state.config
+                .copy(profiles = updatedProfiles)
+                .withActiveProfile(cleanProfile)
+                .copy(hasCompletedInitialSetup = if (shouldActivate) true else state.config.hasCompletedInitialSetup)
+            else -> state.config.copy(profiles = updatedProfiles)
+        }
+
+        if (shouldActivate) {
+            _uiState.update {
+                it.copy(
+                    config = updatedConfig,
+                    draftConfig = updatedConfig,
+                    editingProfile = null,
+                    editorErrorMessage = null,
+                    overlayMode = OverlayMode.SETTINGS,
+                )
+            }
+            viewModelScope.launch {
+                configRepository.saveConfig(updatedConfig)
+                loadPlaylistAndEpg(updatedConfig, keepSettingsOpenOnError = true)
+            }
+        } else {
+            _uiState.update {
+                it.copy(
+                    config = updatedConfig,
+                    draftConfig = updatedConfig,
+                    editingProfile = null,
+                    editorErrorMessage = null,
+                    overlayMode = OverlayMode.PLAYLIST_MANAGER,
+                )
+            }
+            viewModelScope.launch {
+                configRepository.saveConfig(updatedConfig)
+            }
+        }
+    }
+
+    fun selectPlaylistProfile(profileId: String) {
+        val state = _uiState.value
+        val target = state.config.profiles.firstOrNull { it.id == profileId } ?: return
+        val updatedConfig = state.config.withActiveProfile(target).copy(hasCompletedInitialSetup = true)
+        _uiState.update {
+            it.copy(
+                config = updatedConfig,
+                draftConfig = updatedConfig,
+                overlayMode = OverlayMode.SETTINGS,
+                errorMessage = null,
+            )
+        }
+        viewModelScope.launch {
+            configRepository.saveConfig(updatedConfig)
+            loadPlaylistAndEpg(updatedConfig, keepSettingsOpenOnError = true)
+        }
+    }
+
+    fun deletePlaylistProfile(profileId: String) {
+        val state = _uiState.value
+        val remaining = state.config.profiles.filterNot { it.id == profileId }
+        val deletedWasActive = state.config.activeProfileId == profileId
+
+        val updatedConfig = if (deletedWasActive) {
+            val nextActive = remaining.firstOrNull()
+            if (nextActive != null) {
+                state.config.copy(profiles = remaining).withActiveProfile(nextActive)
+            } else {
+                AppConfig(
+                    appLanguageCode = state.config.appLanguageCode,
+                    hasCompletedInitialSetup = false,
+                    profiles = emptyList(),
+                    activeProfileId = "",
+                )
+            }
+        } else {
+            state.config.copy(profiles = remaining)
+        }
+
+        _uiState.update {
+            it.copy(
+                config = updatedConfig,
+                draftConfig = updatedConfig,
+            )
+        }
+        viewModelScope.launch {
+            configRepository.saveConfig(updatedConfig)
+            if (deletedWasActive && updatedConfig.activeProfile != null && updatedConfig.hasValidM3uSource()) {
+                loadPlaylistAndEpg(updatedConfig, keepSettingsOpenOnError = true)
+            } else if (deletedWasActive && updatedConfig.profiles.isEmpty()) {
+                playerManager.stop()
+                _uiState.update { st -> st.copy(channels = emptyList(), currentChannelIndex = 0) }
+            }
+        }
     }
 
     fun openLanguageDialog() {
@@ -320,9 +562,19 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
 
             try {
+                if (config.m3uMode == M3uSourceMode.URL) {
+                    playerManager.setStreamCredentials(config.m3uUrl, config.m3uUsername, config.m3uPassword)
+                } else {
+                    playerManager.setStreamCredentials("", "", "")
+                }
+
                 val m3uText = when (config.m3uMode) {
                     M3uSourceMode.DEMO -> DemoPlaylist.M3U_CONTENT
-                    M3uSourceMode.URL -> contentLoader.loadTextFromUrl(config.m3uUrl)
+                    M3uSourceMode.URL -> contentLoader.loadTextFromUrl(
+                        url = config.m3uUrl,
+                        username = config.m3uUsername,
+                        password = config.m3uPassword,
+                    )
                     M3uSourceMode.FILE -> contentLoader.loadTextFromUriOrPath(config.m3uFileUri)
                 }
 
@@ -387,7 +639,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
         return try {
             val realEpg = when (config.xmltvMode) {
-                XmltvSourceMode.URL -> contentLoader.useStreamFromUrl(config.xmltvUrl) { stream ->
+                XmltvSourceMode.URL -> contentLoader.useStreamFromUrl(
+                    url = config.xmltvUrl,
+                    username = config.xmltvUsername,
+                    password = config.xmltvPassword,
+                ) { stream ->
                     XmltvParser.parse(stream, isDummy = false)
                 }
                 XmltvSourceMode.FILE -> contentLoader.useStreamFromUriOrPath(config.xmltvFileUri) { stream ->
@@ -655,6 +911,22 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun handleRemoteKeyDown(keyCode: Int): Boolean {
         val state = _uiState.value
 
+        if (state.overlayMode == OverlayMode.PLAYLIST_EDITOR) {
+            if (keyCode == KeyEvent.KEYCODE_BACK && !state.isLoadingContent) {
+                closePlaylistEditor()
+                return true
+            }
+            return false
+        }
+
+        if (state.overlayMode == OverlayMode.PLAYLIST_MANAGER) {
+            if (keyCode == KeyEvent.KEYCODE_BACK && !state.isLoadingContent) {
+                closePlaylistManager()
+                return true
+            }
+            return false
+        }
+
         if (state.overlayMode == OverlayMode.SETTINGS) {
             if (keyCode == KeyEvent.KEYCODE_BACK && state.channels.isNotEmpty() && !state.isLoadingContent) {
                 dismissSettings()
@@ -680,7 +952,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             OverlayMode.TELETEXT -> handleKeyInTeletext(keyCode)
             OverlayMode.LANGUAGE_DIALOG -> handleKeyInLanguageDialog(keyCode)
             OverlayMode.EPG -> handleKeyInEpg(keyCode)
-            OverlayMode.SETTINGS -> false
+            OverlayMode.SETTINGS,
+            OverlayMode.PLAYLIST_MANAGER,
+            OverlayMode.PLAYLIST_EDITOR,
+            -> false
         }
     }
 

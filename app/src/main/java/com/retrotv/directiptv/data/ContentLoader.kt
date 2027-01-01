@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.Uri
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import okhttp3.Credentials
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.File
@@ -21,11 +22,12 @@ class ContentLoader(private val context: Context) {
         .followSslRedirects(true)
         .build()
 
-    suspend fun loadTextFromUrl(url: String): String = withContext(Dispatchers.IO) {
-        val request = Request.Builder()
-            .url(url.trim())
-            .header("User-Agent", DEFAULT_USER_AGENT)
-            .build()
+    suspend fun loadTextFromUrl(
+        url: String,
+        username: String = "",
+        password: String = "",
+    ): String = withContext(Dispatchers.IO) {
+        val request = buildAuthenticatedRequest(url, username, password)
         httpClient.newCall(request).execute().use { response ->
             if (!response.isSuccessful) {
                 throw IOException("Erro HTTP ${response.code} ao baixar $url")
@@ -40,12 +42,14 @@ class ContentLoader(private val context: Context) {
         }
     }
 
-    suspend fun <T> useStreamFromUrl(url: String, block: (InputStream) -> T): T =
+    suspend fun <T> useStreamFromUrl(
+        url: String,
+        username: String = "",
+        password: String = "",
+        block: (InputStream) -> T,
+    ): T =
         withContext(Dispatchers.IO) {
-            val request = Request.Builder()
-                .url(url.trim())
-                .header("User-Agent", DEFAULT_USER_AGENT)
-                .build()
+            val request = buildAuthenticatedRequest(url, username, password)
             httpClient.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) {
                     throw IOException("Erro HTTP ${response.code} ao baixar $url")
@@ -54,6 +58,16 @@ class ContentLoader(private val context: Context) {
                 body.byteStream().use(block)
             }
         }
+
+    private fun buildAuthenticatedRequest(url: String, username: String, password: String): Request {
+        val builder = Request.Builder()
+            .url(url.trim())
+            .header("User-Agent", DEFAULT_USER_AGENT)
+        if (username.isNotBlank() || password.isNotBlank()) {
+            builder.header("Authorization", Credentials.basic(username, password))
+        }
+        return builder.build()
+    }
 
     suspend fun <T> useStreamFromUriOrPath(uriOrPath: String, block: (InputStream) -> T): T =
         withContext(Dispatchers.IO) {

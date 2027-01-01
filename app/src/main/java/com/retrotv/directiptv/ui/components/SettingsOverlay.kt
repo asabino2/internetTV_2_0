@@ -42,6 +42,8 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -74,6 +76,7 @@ fun SettingsOverlay(
     onSaveAndLoad: (AppConfig) -> Unit,
     onLoadDemo: () -> Unit,
     onReloadList: () -> Unit,
+    onOpenPlaylistManager: () -> Unit,
     onOpenLanguageSelector: () -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
@@ -154,7 +157,7 @@ fun SettingsOverlay(
                         .padding(horizontal = 10.dp, vertical = 4.dp),
                 ) {
                     Text(
-                        text = "INTERNET TV NEO  •  v0.1.1",
+                        text = "INTERNET TV NEO  •  v1.0.0",
                         color = RetroColors.FocusGoldBright,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.ExtraBold,
@@ -170,6 +173,44 @@ fun SettingsOverlay(
                     .padding(14.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
+                // ACTIVE PLAYLIST PROFILE BAR + MANAGE PLAYLISTS BUTTON
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(Color(0xFFA7B0BC))
+                        .directvRaisedBevel(thickness = 2.dp)
+                        .padding(horizontal = 12.dp, vertical = 9.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    val activeName = config.activeProfile?.name?.takeIf { it.isNotBlank() }
+                        ?: strings.playlistNoneSelected
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "${strings.playlistActiveLabel}: $activeName",
+                            color = RetroColors.DirectvNavyDark,
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            text = strings.formatPlaylistSavedCount(config.profiles.size),
+                            color = RetroColors.TextDark,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(12.dp))
+                    RetroActionButton(
+                        label = "${strings.managePlaylistsBtn} (${config.profiles.size})",
+                        highlighted = true,
+                        enabled = !isLoading,
+                        onClick = onOpenPlaylistManager,
+                        modifier = Modifier.focusRequester(primaryFocusRequester),
+                    )
+                }
+
                 // SECTION 1: M3U SOURCE
                 RetroSettingsSection(title = strings.sectionM3uTitle) {
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -177,7 +218,6 @@ fun SettingsOverlay(
                             label = strings.modeUrl,
                             selected = config.m3uMode == M3uSourceMode.URL,
                             onClick = { onUpdateDraft(config.copy(m3uMode = M3uSourceMode.URL)) },
-                            modifier = Modifier.focusRequester(primaryFocusRequester),
                         )
                         RetroChoiceButton(
                             label = strings.modeLocalFile,
@@ -207,6 +247,41 @@ fun SettingsOverlay(
                                 onValueChange = { onUpdateDraft(config.copy(m3uUrl = it)) },
                                 placeholder = "https://example.com/playlist.m3u",
                             )
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = strings.urlUsernameLabel,
+                                        color = RetroColors.TextDark,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Bold,
+                                    )
+                                    Spacer(modifier = Modifier.height(3.dp))
+                                    RetroTextInput(
+                                        value = config.m3uUsername,
+                                        onValueChange = { onUpdateDraft(config.copy(m3uUsername = it)) },
+                                        placeholder = strings.urlUsernamePlaceholder,
+                                    )
+                                }
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = strings.urlPasswordLabel,
+                                        color = RetroColors.TextDark,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Bold,
+                                    )
+                                    Spacer(modifier = Modifier.height(3.dp))
+                                    RetroTextInput(
+                                        value = config.m3uPassword,
+                                        onValueChange = { onUpdateDraft(config.copy(m3uPassword = it)) },
+                                        placeholder = strings.urlPasswordPlaceholder,
+                                        isPassword = true,
+                                    )
+                                }
+                            }
                         }
 
                         M3uSourceMode.FILE -> {
@@ -302,6 +377,41 @@ fun SettingsOverlay(
                                 onValueChange = { onUpdateDraft(config.copy(xmltvUrl = it)) },
                                 placeholder = "https://example.com/epg.xml.gz",
                             )
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = strings.urlUsernameLabel,
+                                        color = RetroColors.TextDark,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Bold,
+                                    )
+                                    Spacer(modifier = Modifier.height(3.dp))
+                                    RetroTextInput(
+                                        value = config.xmltvUsername,
+                                        onValueChange = { onUpdateDraft(config.copy(xmltvUsername = it)) },
+                                        placeholder = strings.urlUsernamePlaceholder,
+                                    )
+                                }
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = strings.urlPasswordLabel,
+                                        color = RetroColors.TextDark,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Bold,
+                                    )
+                                    Spacer(modifier = Modifier.height(3.dp))
+                                    RetroTextInput(
+                                        value = config.xmltvPassword,
+                                        onValueChange = { onUpdateDraft(config.copy(xmltvPassword = it)) },
+                                        placeholder = strings.urlPasswordPlaceholder,
+                                        isPassword = true,
+                                    )
+                                }
+                            }
                         }
 
                         XmltvSourceMode.FILE -> {
@@ -424,7 +534,7 @@ fun SettingsOverlay(
 }
 
 @Composable
-private fun RetroSettingsSection(
+internal fun RetroSettingsSection(
     title: String,
     content: @Composable () -> Unit,
 ) {
@@ -454,7 +564,7 @@ private fun RetroSettingsSection(
 }
 
 @Composable
-private fun RetroChoiceButton(
+internal fun RetroChoiceButton(
     label: String,
     selected: Boolean,
     onClick: () -> Unit,
@@ -506,7 +616,7 @@ private fun RetroChoiceButton(
 }
 
 @Composable
-private fun RetroActionButton(
+internal fun RetroActionButton(
     label: String,
     highlighted: Boolean,
     enabled: Boolean = true,
@@ -560,10 +670,11 @@ private fun RetroActionButton(
 }
 
 @Composable
-private fun RetroTextInput(
+internal fun RetroTextInput(
     value: String,
     onValueChange: (String) -> Unit,
     placeholder: String,
+    isPassword: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     var focused by remember { mutableStateOf(false) }
@@ -589,6 +700,7 @@ private fun RetroTextInput(
             value = value,
             onValueChange = onValueChange,
             singleLine = true,
+            visualTransformation = if (isPassword) PasswordVisualTransformation() else VisualTransformation.None,
             textStyle = TextStyle(
                 color = RetroColors.TextBlack,
                 fontSize = 14.sp,
