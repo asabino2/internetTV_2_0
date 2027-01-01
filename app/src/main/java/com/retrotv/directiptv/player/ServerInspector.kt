@@ -2,7 +2,6 @@ package com.retrotv.directiptv.player
 
 import android.net.Uri
 import com.retrotv.directiptv.i18n.AppStrings
-import com.retrotv.directiptv.model.MetadataEntryStats
 import com.retrotv.directiptv.model.ServerStatsInfo
 import okhttp3.Interceptor
 import okhttp3.OkHttpClient
@@ -54,11 +53,11 @@ class ServerInspector(
     private var isLocalNetwork: Boolean = false
     private var location: String = ""
     private var isp: String = ""
+    private var contentType: String = ""
     private var org: String = ""
     private var asn: String = ""
     private var httpStatusLine: String = ""
     private var tlsInfo: String = ""
-    private val bannerHeaders = LinkedHashMap<String, String>()
 
     /**
      * OkHttp NetworkInterceptor attached to ExoPlayer's playback OkHttpClient.
@@ -88,11 +87,11 @@ class ServerInspector(
             isLocalNetwork = false
             location = ""
             isp = ""
+            contentType = ""
             org = ""
             asn = ""
             httpStatusLine = ""
             tlsInfo = ""
-            bannerHeaders.clear()
 
             val uri = runCatching { Uri.parse(streamUrl) }.getOrNull()
             parsedHost = uri?.host?.trim()?.takeIf { it.isNotEmpty() }
@@ -121,11 +120,11 @@ class ServerInspector(
             isLocalNetwork = false
             location = ""
             isp = ""
+            contentType = ""
             org = ""
             asn = ""
             httpStatusLine = ""
             tlsInfo = ""
-            bannerHeaders.clear()
         }
     }
 
@@ -141,27 +140,12 @@ class ServerInspector(
                 location.isNotBlank() -> location
                 else -> ""
             }
-            val headersList = mutableListOf<MetadataEntryStats>()
-            if (httpStatusLine.isNotBlank()) {
-                headersList.add(MetadataEntryStats("HTTP", httpStatusLine))
-            }
-            if (hostAndPort.isNotBlank()) {
-                headersList.add(MetadataEntryStats("Host", hostAndPort))
-            }
-            if (tlsInfo.isNotBlank()) {
-                headersList.add(MetadataEntryStats("TLS", tlsInfo))
-            }
-            if (isp.isNotBlank()) {
-                headersList.add(MetadataEntryStats("ISP", isp))
-            }
-            if (org.isNotBlank() && !org.equals(isp, ignoreCase = true)) {
-                headersList.add(MetadataEntryStats("Org", org))
-            }
-            if (asn.isNotBlank()) {
-                headersList.add(MetadataEntryStats("ASN", asn))
-            }
-            bannerHeaders.forEach { (k, v) ->
-                headersList.add(MetadataEntryStats(k, v))
+            val resolvedIsp = buildString {
+                if (isp.isNotBlank()) append(isp)
+                else if (org.isNotBlank()) append(org)
+                if (asn.isNotBlank() && !toString().contains(asn, ignoreCase = true)) {
+                    if (isNotEmpty()) append(" ($asn)") else append(asn)
+                }
             }
 
             return ServerStatsInfo(
@@ -170,10 +154,10 @@ class ServerInspector(
                 ipAddress = ipAddress,
                 hostAndPort = hostAndPort,
                 location = resolvedLocation,
-                isp = isp,
+                isp = resolvedIsp,
+                contentType = contentType,
                 httpStatusLine = httpStatusLine,
                 tlsInfo = tlsInfo,
-                bannerHeaders = headersList,
             )
         }
     }
@@ -228,6 +212,7 @@ class ServerInspector(
             ?: headers["X-Served-By"]?.trim()?.takeIf { it.isNotEmpty() }
             ?: ""
 
+        val headerContentType = headers["Content-Type"]?.trim().orEmpty()
         val detectedOs = inferOperatingSystem(headerServer, rawHeaders)
 
         var ipToLookup: String? = null
@@ -254,6 +239,10 @@ class ServerInspector(
                     changed = true
                 }
             }
+            if (headerContentType.isNotBlank() && contentType != headerContentType) {
+                contentType = headerContentType
+                changed = true
+            }
             if (detectedOs.isNotBlank() && operatingSystem != detectedOs) {
                 operatingSystem = detectedOs
                 changed = true
@@ -267,16 +256,6 @@ class ServerInspector(
                 }
             } else if (remoteAddr.isNotBlank() && !isLocalNetwork && location.isBlank()) {
                 ipToLookup = remoteAddr
-            }
-
-            // Merge response banner headers (keep most informative latest stream response)
-            if (rawHeaders.isNotEmpty()) {
-                for ((k, v) in rawHeaders) {
-                    if (bannerHeaders[k] != v && bannerHeaders.size < 32) {
-                        bannerHeaders[k] = v
-                        changed = true
-                    }
-                }
             }
         }
 

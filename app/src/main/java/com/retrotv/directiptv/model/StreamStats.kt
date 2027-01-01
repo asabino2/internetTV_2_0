@@ -29,9 +29,9 @@ data class ServerStatsInfo(
     val hostAndPort: String = "",
     val location: String = "",
     val isp: String = "",
+    val contentType: String = "",
     val httpStatusLine: String = "",
     val tlsInfo: String = "",
-    val bannerHeaders: List<MetadataEntryStats> = emptyList(),
 )
 
 data class StreamStats(
@@ -40,6 +40,7 @@ data class StreamStats(
     val videoCodec: String = "",
     val videoResolution: String = "",
     val videoQualityTier: String = "", // HD, SD, LQ, or Audio-only
+    val videoAspectRatio: String = "", // e.g. 16:9, 4:3, 21:9
     val videoDynamicRange: String = "", // HDR or SDR
     val videoDynamicRangeDetail: String = "", // e.g. HDR10 / PQ • BT.2020 • 10-bit
     val videoFrameRate: Float = 0f,

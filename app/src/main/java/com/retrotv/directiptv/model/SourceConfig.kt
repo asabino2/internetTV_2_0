@@ -14,6 +14,11 @@ enum class XmltvSourceMode {
     FILE,
 }
 
+enum class MissingEpgBehavior {
+    DUMMY_EPG,
+    CHANNEL_NAME,
+}
+
 /**
  * A single saved M3U + XMLTV source pair (only one profile is active at a time).
  */
@@ -32,6 +37,7 @@ data class PlaylistProfile(
     val xmltvPassword: String = "",
     val xmltvFileUri: String = "",
     val xmltvFileName: String = "",
+    val missingEpgBehavior: MissingEpgBehavior = MissingEpgBehavior.DUMMY_EPG,
     val lastChannelIndex: Int = 0,
 ) {
     fun hasValidM3uSource(): Boolean = when (m3uMode) {
@@ -68,6 +74,7 @@ data class PlaylistProfile(
         appendField("xmltvPassword", xmltvPassword)
         appendField("xmltvFileUri", xmltvFileUri)
         appendField("xmltvFileName", xmltvFileName)
+        appendField("missingEpgBehavior", missingEpgBehavior.name)
         append(",\"lastChannelIndex\":")
         append(lastChannelIndex)
         append('}')
@@ -99,6 +106,9 @@ data class PlaylistProfile(
                         xmltvPassword = map["xmltvPassword"].orEmpty(),
                         xmltvFileUri = map["xmltvFileUri"].orEmpty(),
                         xmltvFileName = map["xmltvFileName"].orEmpty(),
+                        missingEpgBehavior = runCatching {
+                            MissingEpgBehavior.valueOf(map["missingEpgBehavior"].orEmpty())
+                        }.getOrDefault(MissingEpgBehavior.DUMMY_EPG),
                         lastChannelIndex = map["lastChannelIndex"]?.toIntOrNull() ?: 0,
                     )
                 }
@@ -238,6 +248,7 @@ data class AppConfig(
     val xmltvPassword: String = "",
     val xmltvFileUri: String = "",
     val xmltvFileName: String = "",
+    val missingEpgBehavior: MissingEpgBehavior = MissingEpgBehavior.DUMMY_EPG,
     val lastChannelIndex: Int = 0,
     val hasCompletedInitialSetup: Boolean = false,
     /** Empty string means auto-detect from device locale (falling back to English). */
@@ -284,6 +295,7 @@ data class AppConfig(
             xmltvPassword = profile.xmltvPassword,
             xmltvFileUri = profile.xmltvFileUri,
             xmltvFileName = profile.xmltvFileName,
+            missingEpgBehavior = profile.missingEpgBehavior,
             lastChannelIndex = profile.lastChannelIndex,
             profiles = updatedProfiles,
             activeProfileId = profile.id,
@@ -310,6 +322,7 @@ data class AppConfig(
             xmltvPassword = xmltvPassword,
             xmltvFileUri = xmltvFileUri,
             xmltvFileName = xmltvFileName,
+            missingEpgBehavior = missingEpgBehavior,
             lastChannelIndex = lastChannelIndex,
         )
     }

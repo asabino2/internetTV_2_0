@@ -71,8 +71,24 @@ fun StreamStatsDialog(
         }
     }
 
-    val qualityValue = if (stats.videoResolution.isNotBlank()) {
-        "${stats.videoQualityTier}  (${stats.videoResolution})"
+    val fpsFormatted = if (stats.videoFrameRate > 0f) {
+        val rounded = kotlin.math.round(stats.videoFrameRate)
+        if (kotlin.math.abs(stats.videoFrameRate - rounded) < 0.02f) {
+            "${rounded.toInt()} fps"
+        } else {
+            String.format(Locale.US, "%.2f fps", stats.videoFrameRate)
+        }
+    } else {
+        ""
+    }
+    val qualityDetails = listOf(
+        stats.videoResolution,
+        fpsFormatted,
+        stats.videoAspectRatio,
+    ).filter { it.isNotBlank() }
+
+    val qualityValue = if (qualityDetails.isNotEmpty()) {
+        "${stats.videoQualityTier}  (${qualityDetails.joinToString("  •  ")})"
     } else {
         stats.videoQualityTier.ifBlank { strings.statsUnavailable }
     }
@@ -235,7 +251,7 @@ fun StreamStatsDialog(
                 }
             }
 
-            // Server Section (Server Name, OS, IP, Location + full HTTP Server Banner)
+            // Server Section (Server Name, OS, IP, Location, ISP, Content-Type)
             val srv = stats.serverInfo
             StatsSubHeader(text = strings.statsServerSectionHeader)
             StatsKeyValueRow(
@@ -256,22 +272,16 @@ fun StreamStatsDialog(
                 value = srv.location.ifBlank { strings.statsUnavailable },
                 maxLines = 2,
             )
-            if (srv.bannerHeaders.isNotEmpty()) {
-                StatsSubHeader(text = "${strings.statsServerBannerHeader} (${srv.bannerHeaders.size})")
-                srv.bannerHeaders.forEach { header ->
-                    StatsKeyValueRow(
-                        label = header.key,
-                        value = header.value,
-                        maxLines = 2,
-                    )
-                }
-            } else {
-                StatsListItemRow(
-                    text = strings.statsServerNoBanner,
-                    isActive = false,
-                    activeBadge = "",
-                )
-            }
+            StatsKeyValueRow(
+                label = strings.statsServerIspLabel,
+                value = srv.isp.ifBlank { strings.statsUnavailable },
+                maxLines = 2,
+            )
+            StatsKeyValueRow(
+                label = strings.statsServerContentTypeLabel,
+                value = srv.contentType.ifBlank { strings.statsUnavailable },
+                maxLines = 2,
+            )
         }
 
         // Bottom Hint Strip

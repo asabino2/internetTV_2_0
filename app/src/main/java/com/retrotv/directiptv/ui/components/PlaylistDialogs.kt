@@ -31,6 +31,7 @@ import androidx.compose.ui.unit.sp
 import com.retrotv.directiptv.i18n.AppStrings
 import com.retrotv.directiptv.i18n.LocalAppStrings
 import com.retrotv.directiptv.model.M3uSourceMode
+import com.retrotv.directiptv.model.MissingEpgBehavior
 import com.retrotv.directiptv.model.PlaylistProfile
 import com.retrotv.directiptv.model.XmltvSourceMode
 import com.retrotv.directiptv.ui.theme.RetroColors
@@ -615,6 +616,33 @@ fun PlaylistEditorDialog(
                         )
                     }
                 }
+            }
+
+            // Section 3: Missing EPG fallback display option (Dummy title/desc vs Channel Full Name)
+            RetroSettingsSection(title = strings.sectionMissingEpgTitle) {
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    RetroChoiceButton(
+                        label = strings.missingEpgDummyOption,
+                        selected = profile.missingEpgBehavior == MissingEpgBehavior.DUMMY_EPG,
+                        onClick = { onUpdateProfile(profile.copy(missingEpgBehavior = MissingEpgBehavior.DUMMY_EPG)) },
+                    )
+                    RetroChoiceButton(
+                        label = strings.missingEpgChannelNameOption,
+                        selected = profile.missingEpgBehavior == MissingEpgBehavior.CHANNEL_NAME,
+                        onClick = { onUpdateProfile(profile.copy(missingEpgBehavior = MissingEpgBehavior.CHANNEL_NAME)) },
+                    )
+                }
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    text = if (profile.missingEpgBehavior == MissingEpgBehavior.CHANNEL_NAME) {
+                        strings.missingEpgChannelNameHint
+                    } else {
+                        strings.missingEpgDummyHint
+                    },
+                    color = RetroColors.DirectvNavyDark,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
             }
 
             // Validation Error Banner

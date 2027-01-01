@@ -634,7 +634,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         nowMs: Long,
     ): EpgData {
         if (!config.hasValidXmltvSource()) {
-            return DummyXmltvGenerator.generateEpgData(channels, nowMs)
+            return DummyXmltvGenerator.generateEpgData(channels, nowMs, config.missingEpgBehavior)
         }
 
         return try {
@@ -649,15 +649,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 XmltvSourceMode.FILE -> contentLoader.useStreamFromUriOrPath(config.xmltvFileUri) { stream ->
                     XmltvParser.parse(stream, isDummy = false)
                 }
-                XmltvSourceMode.DUMMY -> DummyXmltvGenerator.generateEpgData(channels, nowMs)
+                XmltvSourceMode.DUMMY -> DummyXmltvGenerator.generateEpgData(channels, nowMs, config.missingEpgBehavior)
             }
             if (realEpg.programsByChannelKey.isEmpty()) {
-                DummyXmltvGenerator.generateEpgData(channels, nowMs)
+                DummyXmltvGenerator.generateEpgData(channels, nowMs, config.missingEpgBehavior)
             } else {
-                DummyXmltvGenerator.fillMissingChannelsWithDummy(channels, realEpg, nowMs)
+                DummyXmltvGenerator.fillMissingChannelsWithDummy(channels, realEpg, nowMs, config.missingEpgBehavior)
             }
         } catch (_: Exception) {
-            DummyXmltvGenerator.generateEpgData(channels, nowMs)
+            DummyXmltvGenerator.generateEpgData(channels, nowMs, config.missingEpgBehavior)
         }
     }
 

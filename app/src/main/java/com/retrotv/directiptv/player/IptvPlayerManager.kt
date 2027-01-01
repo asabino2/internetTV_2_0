@@ -38,6 +38,7 @@ import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.source.MediaSource
 import androidx.media3.exoplayer.source.UnrecognizedInputFormatException
 import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
+import androidx.media3.exoplayer.video.VideoFrameMetadataListener
 import androidx.media3.extractor.DefaultExtractorsFactory
 import androidx.media3.extractor.ExtractorInput
 import androidx.media3.extractor.ExtractorsFactory
@@ -130,6 +131,34 @@ class IptvPlayerManager(
     private var currentAudioFormat: Format? = null
     private var currentVideoSize: VideoSize = VideoSize.UNKNOWN
     private val collectedStreamMetadata = LinkedHashMap<String, String>()
+
+    // Live measured video FPS (fallback when container/codec Format.frameRate is NO_VALUE)
+    private val fpsLock = Any()
+    private val framePtsUsWindow = ArrayDeque<Long>()
+    @Volatile
+    private var measuredVideoFps: Float = 0f
+
+    private val videoFrameMetadataListener = VideoFrameMetadataListener { presentationTimeUs, _, _, _ ->
+        synchronized(fpsLock) {
+            if (framePtsUsWindow.isNotEmpty() && presentationTimeUs <= framePtsUsWindow.last()) {
+                // Discontinuity / seek / loop — restart window cleanly
+                framePtsUsWindow.clear()
+            }
+            framePtsUsWindow.addLast(presentationTimeUs)
+            while (framePtsUsWindow.size > 45) {
+                framePtsUsWindow.removeFirst()
+            }
+            if (framePtsUsWindow.size >= 6) {
+                val spanUs = framePtsUsWindow.last() - framePtsUsWindow.first()
+                if (spanUs > 100_000L) {
+                    val fps = ((framePtsUsWindow.size - 1).toDouble() * 1_000_000.0 / spanUs.toDouble()).toFloat()
+                    if (fps in 5f..240f) {
+                        measuredVideoFps = fps
+                    }
+                }
+            }
+        }
+    }
 
     // Rolling transfer throughput window (last 3 seconds) for real-time bitrate & transfer speed
     private data class TransferSample(val timestampMs: Long, val bytes: Long)
@@ -440,6 +469,7 @@ class IptvPlayerManager(
     init {
         player.addListener(listener)
         player.addAnalyticsListener(analyticsListener)
+        player.setVideoFrameMetadataListener(videoFrameMetadataListener)
     }
 
     fun updateStrings(newStrings: AppStrings) {
@@ -472,6 +502,8 @@ class IptvPlayerManager(
         currentVideoFormat = null
         currentAudioFormat = null
         currentVideoSize = VideoSize.UNKNOWN
+        measuredVideoFps = 0f
+        synchronized(fpsLock) { framePtsUsWindow.clear() }
         icyBitrateBps = -1
         collectedStreamMetadata.clear()
         teletextEngine.resetForNewChannel()
@@ -561,6 +593,8 @@ class IptvPlayerManager(
         currentVideoFormat = null
         currentAudioFormat = null
         currentVideoSize = VideoSize.UNKNOWN
+        measuredVideoFps = 0f
+        synchronized(fpsLock) { framePtsUsWindow.clear() }
         icyBitrateBps = -1
         collectedStreamMetadata.clear()
         teletextEngine.resetForNewChannel()
@@ -595,6 +629,7 @@ class IptvPlayerManager(
         cancelReconnect()
         player.removeListener(listener)
         player.removeAnalyticsListener(analyticsListener)
+        player.clearVideoFrameMetadataListener(videoFrameMetadataListener)
         player.release()
     }
 
@@ -916,7 +951,18 @@ class IptvPlayerManager(
             currentVideoSize.height > 0 -> currentVideoSize.height
             else -> 0
         }
-        val fps = videoFormat?.frameRate?.takeIf { it > 0f } ?: 0f
+        val fps = videoFormat?.frameRate?.takeIf { it > 0f }
+            ?: measuredVideoFps.takeIf { it > 0f }
+            ?: 0f
+
+        val pixelRatio = currentVideoSize.pixelWidthHeightRatio.takeIf { it > 0f }
+            ?: videoFormat?.pixelWidthHeightRatio?.takeIf { it > 0f }
+            ?: 1f
+        val aspectRatioStr = if (!isAudioOnly && width > 0 && height > 0) {
+            formatAspectRatio(width, height, pixelRatio)
+        } else {
+            ""
+        }
 
         val qualityTier = when {
             isAudioOnly -> strings.statsAudioOnlyValue
@@ -930,8 +976,7 @@ class IptvPlayerManager(
         val (dynamicRangeBadge, dynamicRangeDetail) = detectDynamicRange(videoFormat, isAudioOnly, height > 0)
 
         val resolutionStr = if (width > 0 && height > 0) {
-            if (fps > 0f) "${width}x${height} @ ${String.format(Locale.US, "%.2f", fps)} fps"
-            else "${width}x${height}"
+            "${width}x${height}"
         } else {
             ""
         }
@@ -1081,6 +1126,7 @@ class IptvPlayerManager(
             videoCodec = videoCodecStr,
             videoResolution = resolutionStr,
             videoQualityTier = qualityTier,
+            videoAspectRatio = aspectRatioStr,
             videoDynamicRange = dynamicRangeBadge,
             videoDynamicRangeDetail = dynamicRangeDetail,
             videoFrameRate = fps,
@@ -1164,6 +1210,40 @@ class IptvPlayerManager(
             badge
         }
         return badge to detail
+    }
+
+    private fun formatAspectRatio(width: Int, height: Int, pixelWidthHeightRatio: Float): String {
+        if (width <= 0 || height <= 0) return ""
+        val dar = (width.toDouble() * pixelWidthHeightRatio.toDouble()) / height.toDouble()
+        val known = listOf(
+            (16.0 / 9.0) to "16:9",
+            (4.0 / 3.0) to "4:3",
+            (21.0 / 9.0) to "21:9",
+            (16.0 / 10.0) to "16:10",
+            (3.0 / 2.0) to "3:2",
+            (5.0 / 4.0) to "5:4",
+            1.0 to "1:1",
+            1.85 to "1.85:1",
+            2.35 to "2.35:1",
+            2.39 to "2.39:1",
+            (9.0 / 16.0) to "9:16",
+        )
+        for ((target, label) in known) {
+            if (kotlin.math.abs(dar - target) <= 0.03) return label
+        }
+        if (kotlin.math.abs(pixelWidthHeightRatio - 1f) < 0.01f) {
+            var a = width
+            var b = height
+            while (b != 0) {
+                val t = a % b
+                a = b
+                b = t
+            }
+            val rw = width / a
+            val rh = height / a
+            if (rw <= 32 && rh <= 32) return "$rw:$rh"
+        }
+        return "${String.format(Locale.US, "%.2f", dar)}:1"
     }
 
     private fun appendFormatMetadataToMap(metadata: Metadata?, target: MutableMap<String, String>) {

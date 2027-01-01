@@ -1,5 +1,6 @@
 package com.retrotv.directiptv.model
 
+import com.retrotv.directiptv.data.DummyXmltvGenerator
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -8,7 +9,7 @@ import org.junit.Test
 class PlaylistProfileTest {
 
     @Test
-    fun `serializes and deserializes multiple playlist profiles with URL credentials`() {
+    fun `serializes and deserializes multiple playlist profiles with URL credentials and missing EPG option`() {
         val p1 = PlaylistProfile(
             id = "p1",
             name = "TVHeadend Home",
@@ -20,6 +21,7 @@ class PlaylistProfileTest {
             xmltvUrl = "http://192.168.1.141:9981/xmltv/channels",
             xmltvUsername = "epguser",
             xmltvPassword = "epgpass",
+            missingEpgBehavior = MissingEpgBehavior.CHANNEL_NAME,
             lastChannelIndex = 4,
         )
         val p2 = PlaylistProfile(
@@ -27,6 +29,7 @@ class PlaylistProfileTest {
             name = "Demo Channels",
             m3uMode = M3uSourceMode.DEMO,
             xmltvMode = XmltvSourceMode.DUMMY,
+            missingEpgBehavior = MissingEpgBehavior.DUMMY_EPG,
         )
 
         val json = PlaylistProfile.serializeList(listOf(p1, p2))
@@ -35,10 +38,34 @@ class PlaylistProfileTest {
         assertEquals(2, restored.size)
         assertEquals(p1, restored[0])
         assertEquals(p2, restored[1])
+        assertEquals(MissingEpgBehavior.CHANNEL_NAME, restored[0].missingEpgBehavior)
+        assertEquals(MissingEpgBehavior.DUMMY_EPG, restored[1].missingEpgBehavior)
         assertTrue(restored[0].hasM3uCredentials())
         assertTrue(restored[0].hasXmltvCredentials())
         assertFalse(restored[1].hasM3uCredentials())
         assertFalse(restored[1].hasXmltvCredentials())
+    }
+
+    @Test
+    fun `missing EPG channel name mode uses full channel name as title and description`() {
+        val ch = Channel(
+            id = "ch-sic",
+            number = 10,
+            name = "SIC Notícias Portugal HD",
+            callsign = "SICN",
+            streamUrl = "http://example.com/sic.ts",
+            tvgId = "sic.pt",
+            groupTitle = "Notícias",
+        )
+        val now = 1_700_000_000_000L
+        val epg = DummyXmltvGenerator.generateEpgData(
+            channels = listOf(ch),
+            baseTimeMs = now,
+            missingEpgBehavior = MissingEpgBehavior.CHANNEL_NAME,
+        )
+        val prog = epg.getCurrentProgram(ch, now)
+        assertEquals("SIC Notícias Portugal HD", prog?.title)
+        assertEquals("SIC Notícias Portugal HD", prog?.description)
     }
 
     @Test

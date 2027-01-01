@@ -8,6 +8,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.retrotv.directiptv.model.AppConfig
 import com.retrotv.directiptv.model.M3uSourceMode
+import com.retrotv.directiptv.model.MissingEpgBehavior
 import com.retrotv.directiptv.model.PlaylistProfile
 import com.retrotv.directiptv.model.XmltvSourceMode
 import kotlinx.coroutines.flow.Flow
@@ -31,6 +32,7 @@ class ConfigRepository(private val context: Context) {
         val XMLTV_PASSWORD = stringPreferencesKey("xmltv_password")
         val XMLTV_FILE_URI = stringPreferencesKey("xmltv_file_uri")
         val XMLTV_FILE_NAME = stringPreferencesKey("xmltv_file_name")
+        val MISSING_EPG_BEHAVIOR = stringPreferencesKey("missing_epg_behavior")
         val LAST_CHANNEL_INDEX = intPreferencesKey("last_channel_index")
         val SETUP_COMPLETED = booleanPreferencesKey("setup_completed")
         val APP_LANGUAGE_CODE = stringPreferencesKey("app_language_code")
@@ -53,6 +55,9 @@ class ConfigRepository(private val context: Context) {
         val legacyXmltvPass = prefs[Keys.XMLTV_PASSWORD].orEmpty()
         val legacyXmltvFileUri = prefs[Keys.XMLTV_FILE_URI].orEmpty()
         val legacyXmltvFileName = prefs[Keys.XMLTV_FILE_NAME].orEmpty()
+        val legacyMissingEpg = prefs[Keys.MISSING_EPG_BEHAVIOR]?.let {
+            runCatching { MissingEpgBehavior.valueOf(it) }.getOrNull()
+        } ?: MissingEpgBehavior.DUMMY_EPG
         val legacyLastChannel = prefs[Keys.LAST_CHANNEL_INDEX] ?: 0
         val setupCompleted = prefs[Keys.SETUP_COMPLETED] ?: false
         val languageCode = prefs[Keys.APP_LANGUAGE_CODE].orEmpty()
@@ -75,6 +80,7 @@ class ConfigRepository(private val context: Context) {
                 xmltvPassword = active.xmltvPassword,
                 xmltvFileUri = active.xmltvFileUri,
                 xmltvFileName = active.xmltvFileName,
+                missingEpgBehavior = active.missingEpgBehavior,
                 lastChannelIndex = active.lastChannelIndex,
                 hasCompletedInitialSetup = setupCompleted,
                 appLanguageCode = languageCode,
@@ -110,6 +116,7 @@ class ConfigRepository(private val context: Context) {
                         xmltvPassword = legacyXmltvPass,
                         xmltvFileUri = legacyXmltvFileUri,
                         xmltvFileName = legacyXmltvFileName,
+                        missingEpgBehavior = legacyMissingEpg,
                         lastChannelIndex = legacyLastChannel,
                     )
                 )
@@ -130,6 +137,7 @@ class ConfigRepository(private val context: Context) {
                 xmltvPassword = legacyXmltvPass,
                 xmltvFileUri = legacyXmltvFileUri,
                 xmltvFileName = legacyXmltvFileName,
+                missingEpgBehavior = legacyMissingEpg,
                 lastChannelIndex = legacyLastChannel,
                 hasCompletedInitialSetup = setupCompleted,
                 appLanguageCode = languageCode,
@@ -155,6 +163,7 @@ class ConfigRepository(private val context: Context) {
             prefs[Keys.XMLTV_PASSWORD] = config.xmltvPassword
             prefs[Keys.XMLTV_FILE_URI] = config.xmltvFileUri
             prefs[Keys.XMLTV_FILE_NAME] = config.xmltvFileName
+            prefs[Keys.MISSING_EPG_BEHAVIOR] = config.missingEpgBehavior.name
             prefs[Keys.LAST_CHANNEL_INDEX] = config.lastChannelIndex
             prefs[Keys.SETUP_COMPLETED] = config.hasCompletedInitialSetup
             prefs[Keys.APP_LANGUAGE_CODE] = config.appLanguageCode

@@ -52,6 +52,7 @@ import com.retrotv.directiptv.i18n.AppLanguage
 import com.retrotv.directiptv.i18n.LocalAppStrings
 import com.retrotv.directiptv.model.AppConfig
 import com.retrotv.directiptv.model.M3uSourceMode
+import com.retrotv.directiptv.model.MissingEpgBehavior
 import com.retrotv.directiptv.model.XmltvSourceMode
 import com.retrotv.directiptv.ui.theme.RetroColors
 import com.retrotv.directiptv.ui.theme.directvRaisedBevel
@@ -111,10 +112,15 @@ fun SettingsOverlay(
         M3uSourceMode.DEMO -> strings.demoModeDescription
     }
 
+    val missingEpgLabel = if (config.missingEpgBehavior == MissingEpgBehavior.CHANNEL_NAME) {
+        strings.missingEpgChannelNameOption
+    } else {
+        strings.missingEpgDummyOption
+    }
     val xmltvModeLabel = when (config.xmltvMode) {
-        XmltvSourceMode.DUMMY -> strings.modeDummyXmltv
-        XmltvSourceMode.URL -> strings.modeXmltvUrl
-        XmltvSourceMode.FILE -> strings.modeXmltvFile
+        XmltvSourceMode.DUMMY -> "${strings.modeDummyXmltv}  •  $missingEpgLabel"
+        XmltvSourceMode.URL -> "${strings.modeXmltvUrl}  •  $missingEpgLabel"
+        XmltvSourceMode.FILE -> "${strings.modeXmltvFile}  •  $missingEpgLabel"
     }
     val xmltvDetailValue = when (config.xmltvMode) {
         XmltvSourceMode.DUMMY -> strings.dummyXmltvDescription
@@ -196,7 +202,7 @@ fun SettingsOverlay(
                         .padding(horizontal = 10.dp, vertical = 4.dp),
                 ) {
                     Text(
-                        text = "INTERNET TV NEO  •  v1.0.0",
+                        text = "INTERNET TV NEO  •  v1.0.1",
                         color = RetroColors.FocusGoldBright,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.ExtraBold,

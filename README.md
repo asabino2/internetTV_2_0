@@ -149,6 +149,17 @@ adb install -r app/build/outputs/apk/release/app-release.apk
 
 ## Changelog
 
+### v1.0.1
+- **Quality Field Enhancements (Framerate & Aspect Ratio)**:
+  - Enhanced the **Quality** row in Stream Statistics to display resolution, live framerate (`fps`, with real-time frame measurement fallback when absent from container metadata), and display aspect ratio (e.g. `16:9`, `4:3`, `21:9`, accounting for anamorphic broadcast pixel aspect ratios).
+- **Streamlined Server Section in Stream Statistics**:
+  - Removed the separate **HTTP Server Banner** header block from the Stream Statistics popup for a cleaner layout.
+  - Added **ISP** and **Content-Type** directly inside the **Server** section alongside Server Name, Operating System, IP Address, and Location.
+- **Configurable Missing-EPG Display Mode**:
+  - Added a per-playlist option inside the Create/Edit Playlist popup allowing the user to choose what is displayed as the program title and description when no EPG exists for a channel: **Dummy title & description** (default) or **Full channel name**.
+- **Settings Focus & Read-Only Refinement**:
+  - Made the main Receiver Settings screen read-only for M3U/XMLTV sources (editing is performed exclusively in the Playlist Manager / Editor popups) and improved Android TV D-pad focus isolation and restoration when opening/closing popups.
+
 ### v1.0.0
 - **Multiple M3U / XMLTV Playlist Manager**:
   - Added a **Manage Playlists** button and modal dialog in Receiver Settings allowing users to **create**, **edit**, **delete**, and **select** between multiple saved M3U/XMLTV pairs (with one active M3U/XMLTV pair used at a time, and seamless automatic migration from earlier single-playlist settings).

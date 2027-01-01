@@ -184,6 +184,14 @@ data class AppStrings(
     val playlistSaveAndUseBtn: String,
     val playlistSaveOnlyBtn: String,
     val playlistCancelBtn: String,
+    // v1.0.1 Server ISP/Content-Type & Missing EPG fallback option
+    val statsServerIspLabel: String,
+    val statsServerContentTypeLabel: String,
+    val sectionMissingEpgTitle: String,
+    val missingEpgDummyOption: String,
+    val missingEpgChannelNameOption: String,
+    val missingEpgDummyHint: String,
+    val missingEpgChannelNameHint: String,
 ) {
     fun formatChannelSubtitle(channelNumber: Int?, channelName: String): String =
         "$channelPrefix ${channelNumber ?: ""} — $channelName"
@@ -388,6 +396,13 @@ object AppStringsProvider {
         playlistSaveAndUseBtn = "Salvar e Usar",
         playlistSaveOnlyBtn = "Salvar",
         playlistCancelBtn = "Cancelar",
+        statsServerIspLabel = "ISP",
+        statsServerContentTypeLabel = "Content-Type",
+        sectionMissingEpgTitle = "3. QUANDO NÃO HOUVER EPG (TÍTULO E DESCRIÇÃO)",
+        missingEpgDummyOption = "Título e descrição Dummy",
+        missingEpgChannelNameOption = "Nome completo do canal",
+        missingEpgDummyHint = "Exibe título e descrição fictícios gerados automaticamente (Dummy XMLTV).",
+        missingEpgChannelNameHint = "Exibe o nome completo do canal como título e descrição do programa.",
     )
 
     private fun english() = AppStrings(
@@ -560,6 +575,13 @@ object AppStringsProvider {
         playlistSaveAndUseBtn = "Save & Use",
         playlistSaveOnlyBtn = "Save",
         playlistCancelBtn = "Cancel",
+        statsServerIspLabel = "ISP",
+        statsServerContentTypeLabel = "Content-Type",
+        sectionMissingEpgTitle = "3. WHEN EPG IS MISSING (TITLE & DESCRIPTION)",
+        missingEpgDummyOption = "Dummy title & description",
+        missingEpgChannelNameOption = "Full channel name",
+        missingEpgDummyHint = "Displays automatically generated Dummy XMLTV titles and descriptions.",
+        missingEpgChannelNameHint = "Displays the full channel name as the program title and description.",
     )
 
     private fun spanish() = AppStrings(
@@ -732,6 +754,13 @@ object AppStringsProvider {
         playlistSaveAndUseBtn = "Guardar y Usar",
         playlistSaveOnlyBtn = "Guardar",
         playlistCancelBtn = "Cancelar",
+        statsServerIspLabel = "ISP",
+        statsServerContentTypeLabel = "Content-Type",
+        sectionMissingEpgTitle = "3. SIN EPG PARA EL CANAL (TÍTULO Y DESCRIPCIÓN)",
+        missingEpgDummyOption = "Título y descripción Dummy",
+        missingEpgChannelNameOption = "Nombre completo del canal",
+        missingEpgDummyHint = "Muestra títulos y descripciones generados automáticamente (Dummy XMLTV).",
+        missingEpgChannelNameHint = "Muestra el nombre completo del canal como título y descripción del programa.",
     )
 
     private fun french() = AppStrings(
@@ -904,6 +933,13 @@ object AppStringsProvider {
         playlistSaveAndUseBtn = "Enregistrer et Utiliser",
         playlistSaveOnlyBtn = "Enregistrer",
         playlistCancelBtn = "Annuler",
+        statsServerIspLabel = "FAI / ISP",
+        statsServerContentTypeLabel = "Content-Type",
+        sectionMissingEpgTitle = "3. SANS EPG POUR LA CHAÎNE (TITRE ET DESCRIPTION)",
+        missingEpgDummyOption = "Titre et description Dummy",
+        missingEpgChannelNameOption = "Nom complet de la chaîne",
+        missingEpgDummyHint = "Affiche un titre et une description générés automatiquement (Dummy XMLTV).",
+        missingEpgChannelNameHint = "Affiche le nom complet de la chaîne comme titre et description du programme.",
     )
 
     private fun italian() = AppStrings(
@@ -1076,6 +1112,13 @@ object AppStringsProvider {
         playlistSaveAndUseBtn = "Salva e Usa",
         playlistSaveOnlyBtn = "Salva",
         playlistCancelBtn = "Annulla",
+        statsServerIspLabel = "ISP",
+        statsServerContentTypeLabel = "Content-Type",
+        sectionMissingEpgTitle = "3. SENZA EPG PER IL CANALE (TITOLO E DESCRIZIONE)",
+        missingEpgDummyOption = "Titolo e descrizione Dummy",
+        missingEpgChannelNameOption = "Nome completo del canale",
+        missingEpgDummyHint = "Mostra titolo e descrizione generati automaticamente (Dummy XMLTV).",
+        missingEpgChannelNameHint = "Mostra il nome completo del canale come titolo e descrizione del programma.",
     )
 
     private fun polish() = AppStrings(
@@ -1248,6 +1291,13 @@ object AppStringsProvider {
         playlistSaveAndUseBtn = "Zapisz i Użyj",
         playlistSaveOnlyBtn = "Zapisz",
         playlistCancelBtn = "Anuluj",
+        statsServerIspLabel = "ISP / Dostawca",
+        statsServerContentTypeLabel = "Content-Type",
+        sectionMissingEpgTitle = "3. GDY BRAK EPG KANAŁU (TYTUŁ I OPIS)",
+        missingEpgDummyOption = "Tytuł i opis Dummy",
+        missingEpgChannelNameOption = "Pełna nazwa kanału",
+        missingEpgDummyHint = "Wyświetla automatycznie wygenerowany tytuł i opis (Dummy XMLTV).",
+        missingEpgChannelNameHint = "Wyświetla pełną nazwę kanału jako tytuł i opis programu.",
     )
 
     private fun turkish() = AppStrings(
@@ -1420,6 +1470,13 @@ object AppStringsProvider {
         playlistSaveAndUseBtn = "Kaydet ve Kullan",
         playlistSaveOnlyBtn = "Kaydet",
         playlistCancelBtn = "İptal",
+        statsServerIspLabel = "ISP / Sağlayıcı",
+        statsServerContentTypeLabel = "Content-Type",
+        sectionMissingEpgTitle = "3. EPG YOKSA GÖSTERİLECEK (BAŞLIK VE AÇIKLAMA)",
+        missingEpgDummyOption = "Dummy başlık ve açıklama",
+        missingEpgChannelNameOption = "Kanalın tam adı",
+        missingEpgDummyHint = "Otomatik oluşturulan Dummy XMLTV başlık ve açıklamasını gösterir.",
+        missingEpgChannelNameHint = "Program başlığı ve açıklaması olarak kanalın tam adını gösterir.",
     )
 
     private fun chinese() = AppStrings(
@@ -1592,6 +1649,13 @@ object AppStringsProvider {
         playlistSaveAndUseBtn = "保存并使用",
         playlistSaveOnlyBtn = "仅保存",
         playlistCancelBtn = "取消",
+        statsServerIspLabel = "运营商 (ISP)",
+        statsServerContentTypeLabel = "Content-Type",
+        sectionMissingEpgTitle = "3. 无 EPG 时显示的标题与简介",
+        missingEpgDummyOption = "Dummy 模拟标题与简介",
+        missingEpgChannelNameOption = "频道完整名称",
+        missingEpgDummyHint = "自动生成模拟节目指南 (Dummy XMLTV) 的标题与简介。",
+        missingEpgChannelNameHint = "直接使用频道完整名称作为节目标题与简介。",
     )
 
     private fun russian() = AppStrings(
@@ -1764,6 +1828,13 @@ object AppStringsProvider {
         playlistSaveAndUseBtn = "Сохранить и выбрать",
         playlistSaveOnlyBtn = "Сохранить",
         playlistCancelBtn = "Отмена",
+        statsServerIspLabel = "Провайдер (ISP)",
+        statsServerContentTypeLabel = "Content-Type",
+        sectionMissingEpgTitle = "3. ЕСЛИ НЕТ EPG (НАЗВАНИЕ И ОПИСАНИЕ)",
+        missingEpgDummyOption = "Dummy название и описание",
+        missingEpgChannelNameOption = "Полное название канала",
+        missingEpgDummyHint = "Показывает автоматически сгенерированные название и описание (Dummy XMLTV).",
+        missingEpgChannelNameHint = "Показывает полное название канала в качестве названия и описания программы.",
     )
 
     private fun ukrainian() = AppStrings(
@@ -1936,5 +2007,12 @@ object AppStringsProvider {
         playlistSaveAndUseBtn = "Зберегти і вибрати",
         playlistSaveOnlyBtn = "Зберегти",
         playlistCancelBtn = "Скасувати",
+        statsServerIspLabel = "Провайдер (ISP)",
+        statsServerContentTypeLabel = "Content-Type",
+        sectionMissingEpgTitle = "3. ЯКЩО НЕМАЄ EPG (НАЗВА ТА ОПИС)",
+        missingEpgDummyOption = "Dummy назва та опис",
+        missingEpgChannelNameOption = "Повна назва каналу",
+        missingEpgDummyHint = "Показує автоматично згенеровані назву та опис (Dummy XMLTV).",
+        missingEpgChannelNameHint = "Показує повну назву каналу як назву та опис програми.",
     )
 }

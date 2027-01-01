@@ -2,6 +2,7 @@ package com.retrotv.directiptv.data
 
 import com.retrotv.directiptv.model.Channel
 import com.retrotv.directiptv.model.EpgData
+import com.retrotv.directiptv.model.MissingEpgBehavior
 import com.retrotv.directiptv.model.Program
 import java.io.ByteArrayInputStream
 import java.text.SimpleDateFormat
@@ -175,7 +176,11 @@ object DummyXmltvGenerator {
     /**
      * Generates a valid XMLTV XML string covering 4 hours before and 20 hours after [baseTimeMs].
      */
-    fun generateXmltv(channels: List<Channel>, baseTimeMs: Long = System.currentTimeMillis()): String {
+    fun generateXmltv(
+        channels: List<Channel>,
+        baseTimeMs: Long = System.currentTimeMillis(),
+        missingEpgBehavior: MissingEpgBehavior = MissingEpgBehavior.DUMMY_EPG,
+    ): String {
         val sdf = SimpleDateFormat("yyyyMMddHHmmss Z", Locale.US)
         val anchorMs = alignToHalfHour(baseTimeMs) - 4 * 60 * 60 * 1000L
         val endLimitMs = anchorMs + 24 * 60 * 60 * 1000L
@@ -202,19 +207,34 @@ object DummyXmltvGenerator {
 
             while (cursorMs < endLimitMs) {
                 val show = catalog[slotIndex % catalog.size]
-                val durationMs = show.durationMinutes * 60 * 1000L
+                val durationMinutes = if (missingEpgBehavior == MissingEpgBehavior.CHANNEL_NAME) 60 else show.durationMinutes
+                val durationMs = durationMinutes * 60 * 1000L
                 val stopMs = cursorMs + durationMs
                 val startStr = sdf.format(Date(cursorMs))
                 val stopStr = sdf.format(Date(stopMs))
 
-                val description = "${show.description} (Guia Dummy XMLTV — Canal ${channel.number} ${channel.name})."
+                val title = if (missingEpgBehavior == MissingEpgBehavior.CHANNEL_NAME) {
+                    channel.name
+                } else {
+                    show.title
+                }
+                val description = if (missingEpgBehavior == MissingEpgBehavior.CHANNEL_NAME) {
+                    channel.name
+                } else {
+                    "${show.description} (Guia Dummy XMLTV — Canal ${channel.number} ${channel.name})."
+                }
+                val category = if (missingEpgBehavior == MissingEpgBehavior.CHANNEL_NAME) {
+                    channel.groupTitle.ifBlank { "TV" }
+                } else {
+                    show.category
+                }
 
                 sb.appendLine(
                     """  <programme start="$startStr" stop="$stopStr" channel="${escapeXml(chKey)}">"""
                 )
-                sb.appendLine("""    <title lang="pt">${escapeXml(show.title)}</title>""")
+                sb.appendLine("""    <title lang="pt">${escapeXml(title)}</title>""")
                 sb.appendLine("""    <desc lang="pt">${escapeXml(description)}</desc>""")
-                sb.appendLine("""    <category lang="pt">${escapeXml(show.category)}</category>""")
+                sb.appendLine("""    <category lang="pt">${escapeXml(category)}</category>""")
                 sb.appendLine("""    <rating system="BR"><value>${escapeXml(show.rating)}</value></rating>""")
                 sb.appendLine("""  </programme>""")
 
@@ -231,24 +251,29 @@ object DummyXmltvGenerator {
      * Generates a Dummy XMLTV document and parses it with [XmltvParser] so the app always runs
      * through the exact same XMLTV data pipeline.
      */
-    fun generateEpgData(channels: List<Channel>, baseTimeMs: Long = System.currentTimeMillis()): EpgData {
+    fun generateEpgData(
+        channels: List<Channel>,
+        baseTimeMs: Long = System.currentTimeMillis(),
+        missingEpgBehavior: MissingEpgBehavior = MissingEpgBehavior.DUMMY_EPG,
+    ): EpgData {
         if (channels.isEmpty()) return EpgData(isDummy = true)
-        val xml = generateXmltv(channels, baseTimeMs)
+        val xml = generateXmltv(channels, baseTimeMs, missingEpgBehavior)
         return XmltvParser.parse(ByteArrayInputStream(xml.toByteArray(Charsets.UTF_8)), isDummy = true)
     }
 
     /**
-     * Merges a real XMLTV [EpgData] with dummy fallback programs for any channel missing real EPG entries.
+     * Merges a real XMLTV [EpgData] with fallback programs for any channel missing real EPG entries.
      */
     fun fillMissingChannelsWithDummy(
         channels: List<Channel>,
         realEpg: EpgData,
         baseTimeMs: Long = System.currentTimeMillis(),
+        missingEpgBehavior: MissingEpgBehavior = MissingEpgBehavior.DUMMY_EPG,
     ): EpgData {
         val missingChannels = channels.filter { realEpg.getProgramsForChannel(it).isEmpty() }
         if (missingChannels.isEmpty()) return realEpg
 
-        val dummyFallback = generateEpgData(missingChannels, baseTimeMs)
+        val dummyFallback = generateEpgData(missingChannels, baseTimeMs, missingEpgBehavior)
         val mergedPrograms = realEpg.programsByChannelKey.toMutableMap()
         dummyFallback.programsByChannelKey.forEach { (k, v) ->
             if (!mergedPrograms.containsKey(k)) mergedPrograms[k] = v
