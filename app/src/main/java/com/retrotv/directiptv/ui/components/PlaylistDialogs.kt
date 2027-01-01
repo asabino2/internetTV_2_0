@@ -36,6 +36,7 @@ import com.retrotv.directiptv.model.XmltvSourceMode
 import com.retrotv.directiptv.ui.theme.RetroColors
 import com.retrotv.directiptv.ui.theme.directvRaisedBevel
 import com.retrotv.directiptv.ui.theme.directvSunkenBevel
+import kotlinx.coroutines.delay
 
 /**
  * Retro DIRECTV beveled popup to manage multiple M3U / XMLTV playlist pairs:
@@ -45,6 +46,7 @@ import com.retrotv.directiptv.ui.theme.directvSunkenBevel
 fun PlaylistManagerDialog(
     profiles: List<PlaylistProfile>,
     activeProfileId: String,
+    isActiveLayer: Boolean,
     isLoading: Boolean,
     onSelectProfile: (String) -> Unit,
     onCreateNew: () -> Unit,
@@ -55,9 +57,14 @@ fun PlaylistManagerDialog(
 ) {
     val strings = LocalAppStrings.current
     val initialFocus = remember { FocusRequester() }
+    val controlsEnabled = isActiveLayer && !isLoading
 
-    LaunchedEffect(Unit) {
-        runCatching { initialFocus.requestFocus() }
+    // Request focus when opening, returning from PlaylistEditorDialog, or after deleting an item
+    LaunchedEffect(isActiveLayer, profiles.size) {
+        if (isActiveLayer) {
+            delay(50L)
+            runCatching { initialFocus.requestFocus() }
+        }
     }
 
     Column(
@@ -87,7 +94,7 @@ fun PlaylistManagerDialog(
                 color = RetroColors.FocusGoldBright,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Bold,
-                modifier = Modifier.clickable { onDismiss() },
+                modifier = Modifier.clickable(enabled = controlsEnabled) { onDismiss() },
             )
         }
 
@@ -137,7 +144,7 @@ fun PlaylistManagerDialog(
                             profile = profile,
                             index = idx,
                             isActive = isActive,
-                            isLoading = isLoading,
+                            controlsEnabled = controlsEnabled,
                             strings = strings,
                             selectFocusRequester = if (idx == 0) initialFocus else null,
                             onSelect = { onSelectProfile(profile.id) },
@@ -159,14 +166,14 @@ fun PlaylistManagerDialog(
                 RetroActionButton(
                     label = "+ ${strings.playlistNewBtn}",
                     highlighted = true,
-                    enabled = !isLoading,
+                    enabled = controlsEnabled,
                     onClick = onCreateNew,
                     modifier = if (profiles.isEmpty()) Modifier.focusRequester(initialFocus) else Modifier,
                 )
                 RetroActionButton(
                     label = strings.playlistCloseBtn,
                     highlighted = false,
-                    enabled = !isLoading,
+                    enabled = controlsEnabled,
                     onClick = onDismiss,
                 )
             }
@@ -179,7 +186,7 @@ private fun PlaylistProfileRow(
     profile: PlaylistProfile,
     index: Int,
     isActive: Boolean,
-    isLoading: Boolean,
+    controlsEnabled: Boolean,
     strings: AppStrings,
     selectFocusRequester: FocusRequester?,
     onSelect: () -> Unit,
@@ -269,20 +276,20 @@ private fun PlaylistProfileRow(
             RetroActionButton(
                 label = strings.playlistSelectBtn,
                 highlighted = !isActive,
-                enabled = !isLoading,
+                enabled = controlsEnabled,
                 onClick = onSelect,
                 modifier = if (selectFocusRequester != null) Modifier.focusRequester(selectFocusRequester) else Modifier,
             )
             RetroActionButton(
                 label = strings.playlistEditBtn,
                 highlighted = false,
-                enabled = !isLoading,
+                enabled = controlsEnabled,
                 onClick = onEdit,
             )
             RetroActionButton(
                 label = strings.playlistDeleteBtn,
                 highlighted = false,
-                enabled = !isLoading,
+                enabled = controlsEnabled,
                 onClick = onDelete,
             )
         }
@@ -312,6 +319,7 @@ fun PlaylistEditorDialog(
     val initialFocus = remember { FocusRequester() }
 
     LaunchedEffect(Unit) {
+        delay(50L)
         runCatching { initialFocus.requestFocus() }
     }
 

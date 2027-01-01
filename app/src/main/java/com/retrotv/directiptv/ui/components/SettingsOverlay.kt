@@ -56,24 +56,23 @@ import com.retrotv.directiptv.model.XmltvSourceMode
 import com.retrotv.directiptv.ui.theme.RetroColors
 import com.retrotv.directiptv.ui.theme.directvRaisedBevel
 import com.retrotv.directiptv.ui.theme.directvSunkenBevel
+import kotlinx.coroutines.delay
 
 /**
- * Late-1990s DIRECTV Setup / Settings screen for choosing M3U (file or URL),
- * XMLTV (file, URL, or automatic Dummy XMLTV), reloading lists, and picking app language.
+ * Late-1990s DIRECTV Setup / Settings screen displaying the read-only summary of the
+ * active M3U/XMLTV playlist pair (creation & editing happen exclusively in PlaylistDialogs),
+ * plus Quick Demo, Reload List, App Language, and Back to TV controls.
  */
 @Composable
 fun SettingsOverlay(
     config: AppConfig,
     activeLanguage: AppLanguage,
+    isActiveLayer: Boolean,
     isLoading: Boolean,
     statusMessage: String?,
     errorMessage: String?,
     canDismiss: Boolean,
     canReload: Boolean,
-    onUpdateDraft: (AppConfig) -> Unit,
-    onPickM3uFile: () -> Unit,
-    onPickXmltvFile: () -> Unit,
-    onSaveAndLoad: (AppConfig) -> Unit,
     onLoadDemo: () -> Unit,
     onReloadList: () -> Unit,
     onOpenPlaylistManager: () -> Unit,
@@ -84,8 +83,48 @@ fun SettingsOverlay(
     val strings = LocalAppStrings.current
     val primaryFocusRequester = remember { FocusRequester() }
 
-    LaunchedEffect(Unit) {
-        runCatching { primaryFocusRequester.requestFocus() }
+    // Automatically restore focus to Settings whenever a child popup (Playlist Manager / Language) closes
+    LaunchedEffect(isActiveLayer) {
+        if (isActiveLayer) {
+            delay(50L)
+            runCatching { primaryFocusRequester.requestFocus() }
+        }
+    }
+
+    val controlsEnabled = isActiveLayer && !isLoading
+    val activeProfile = config.activeProfile
+    val activeName = activeProfile?.name?.takeIf { it.isNotBlank() } ?: strings.playlistNoneSelected
+
+    val m3uModeLabel = when (config.m3uMode) {
+        M3uSourceMode.URL -> strings.modeUrl
+        M3uSourceMode.FILE -> strings.modeLocalFile
+        M3uSourceMode.DEMO -> strings.modeDemo
+    }
+    val m3uDetailValue = when (config.m3uMode) {
+        M3uSourceMode.URL -> buildString {
+            append(config.m3uUrl.ifBlank { "—" })
+            if (config.m3uUsername.isNotBlank() || config.m3uPassword.isNotBlank()) {
+                append("  [Auth: ${config.m3uUsername.ifBlank { "***" }}]")
+            }
+        }
+        M3uSourceMode.FILE -> config.m3uFileName.ifBlank { config.m3uFileUri.ifBlank { strings.noFileSelected } }
+        M3uSourceMode.DEMO -> strings.demoModeDescription
+    }
+
+    val xmltvModeLabel = when (config.xmltvMode) {
+        XmltvSourceMode.DUMMY -> strings.modeDummyXmltv
+        XmltvSourceMode.URL -> strings.modeXmltvUrl
+        XmltvSourceMode.FILE -> strings.modeXmltvFile
+    }
+    val xmltvDetailValue = when (config.xmltvMode) {
+        XmltvSourceMode.DUMMY -> strings.dummyXmltvDescription
+        XmltvSourceMode.URL -> buildString {
+            append(config.xmltvUrl.ifBlank { "—" })
+            if (config.xmltvUsername.isNotBlank() || config.xmltvPassword.isNotBlank()) {
+                append("  [Auth: ${config.xmltvUsername.ifBlank { "***" }}]")
+            }
+        }
+        XmltvSourceMode.FILE -> config.xmltvFileName.ifBlank { config.xmltvFileUri.ifBlank { strings.noXmltvFileSelected } }
     }
 
     Box(
@@ -179,25 +218,24 @@ fun SettingsOverlay(
                         .fillMaxWidth()
                         .background(Color(0xFFA7B0BC))
                         .directvRaisedBevel(thickness = 2.dp)
-                        .padding(horizontal = 12.dp, vertical = 9.dp),
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    val activeName = config.activeProfile?.name?.takeIf { it.isNotBlank() }
-                        ?: strings.playlistNoneSelected
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = "${strings.playlistActiveLabel}: $activeName",
                             color = RetroColors.DirectvNavyDark,
-                            fontSize = 15.sp,
+                            fontSize = 17.sp,
                             fontWeight = FontWeight.ExtraBold,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
+                        Spacer(modifier = Modifier.height(2.dp))
                         Text(
                             text = strings.formatPlaylistSavedCount(config.profiles.size),
                             color = RetroColors.TextDark,
-                            fontSize = 12.sp,
+                            fontSize = 13.sp,
                             fontWeight = FontWeight.SemiBold,
                         )
                     }
@@ -205,251 +243,37 @@ fun SettingsOverlay(
                     RetroActionButton(
                         label = "${strings.managePlaylistsBtn} (${config.profiles.size})",
                         highlighted = true,
-                        enabled = !isLoading,
+                        enabled = controlsEnabled,
                         onClick = onOpenPlaylistManager,
                         modifier = Modifier.focusRequester(primaryFocusRequester),
                     )
                 }
 
-                // SECTION 1: M3U SOURCE
+                // READ-ONLY SECTION 1: ACTIVE M3U SUMMARY
                 RetroSettingsSection(title = strings.sectionM3uTitle) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        RetroChoiceButton(
-                            label = strings.modeUrl,
-                            selected = config.m3uMode == M3uSourceMode.URL,
-                            onClick = { onUpdateDraft(config.copy(m3uMode = M3uSourceMode.URL)) },
+                    if (activeProfile == null && !config.hasValidM3uSource()) {
+                        Text(
+                            text = strings.playlistEmptyMessage,
+                            color = RetroColors.DirectvNavyDark,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold,
                         )
-                        RetroChoiceButton(
-                            label = strings.modeLocalFile,
-                            selected = config.m3uMode == M3uSourceMode.FILE,
-                            onClick = { onUpdateDraft(config.copy(m3uMode = M3uSourceMode.FILE)) },
-                        )
-                        RetroChoiceButton(
-                            label = strings.modeDemo,
-                            selected = config.m3uMode == M3uSourceMode.DEMO,
-                            onClick = { onUpdateDraft(config.copy(m3uMode = M3uSourceMode.DEMO)) },
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.height(9.dp))
-
-                    when (config.m3uMode) {
-                        M3uSourceMode.URL -> {
-                            Text(
-                                text = strings.m3uUrlLabel,
-                                color = RetroColors.TextBlack,
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.Bold,
-                            )
-                            Spacer(modifier = Modifier.height(4.dp))
-                            RetroTextInput(
-                                value = config.m3uUrl,
-                                onValueChange = { onUpdateDraft(config.copy(m3uUrl = it)) },
-                                placeholder = "https://example.com/playlist.m3u",
-                            )
-                            Spacer(modifier = Modifier.height(8.dp))
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = strings.urlUsernameLabel,
-                                        color = RetroColors.TextDark,
-                                        fontSize = 12.sp,
-                                        fontWeight = FontWeight.Bold,
-                                    )
-                                    Spacer(modifier = Modifier.height(3.dp))
-                                    RetroTextInput(
-                                        value = config.m3uUsername,
-                                        onValueChange = { onUpdateDraft(config.copy(m3uUsername = it)) },
-                                        placeholder = strings.urlUsernamePlaceholder,
-                                    )
-                                }
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = strings.urlPasswordLabel,
-                                        color = RetroColors.TextDark,
-                                        fontSize = 12.sp,
-                                        fontWeight = FontWeight.Bold,
-                                    )
-                                    Spacer(modifier = Modifier.height(3.dp))
-                                    RetroTextInput(
-                                        value = config.m3uPassword,
-                                        onValueChange = { onUpdateDraft(config.copy(m3uPassword = it)) },
-                                        placeholder = strings.urlPasswordPlaceholder,
-                                        isPassword = true,
-                                    )
-                                }
-                            }
-                        }
-
-                        M3uSourceMode.FILE -> {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            ) {
-                                RetroActionButton(
-                                    label = strings.pickM3uFileBtn,
-                                    highlighted = false,
-                                    onClick = onPickM3uFile,
-                                )
-                                Text(
-                                    text = config.m3uFileName.ifBlank {
-                                        config.m3uFileUri.ifBlank { strings.noFileSelected }
-                                    },
-                                    color = RetroColors.DirectvNavyDark,
-                                    fontSize = 14.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f),
-                                )
-                            }
-                            Spacer(modifier = Modifier.height(6.dp))
-                            Text(
-                                text = strings.manualPathLabel,
-                                color = RetroColors.TextDark,
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.SemiBold,
-                            )
-                            Spacer(modifier = Modifier.height(4.dp))
-                            RetroTextInput(
-                                value = config.m3uFileUri,
-                                onValueChange = { onUpdateDraft(config.copy(m3uFileUri = it)) },
-                                placeholder = "/sdcard/Download/channels.m3u",
-                            )
-                        }
-
-                        M3uSourceMode.DEMO -> {
-                            Text(
-                                text = strings.demoModeDescription,
-                                color = RetroColors.DirectvNavyDark,
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.SemiBold,
-                            )
-                        }
+                    } else {
+                        ReadOnlyInfoRow(label = m3uModeLabel, value = m3uDetailValue)
                     }
                 }
 
-                // SECTION 2: XMLTV SOURCE
+                // READ-ONLY SECTION 2: ACTIVE XMLTV SUMMARY
                 RetroSettingsSection(title = strings.sectionXmltvTitle) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        RetroChoiceButton(
-                            label = strings.modeDummyXmltv,
-                            selected = config.xmltvMode == XmltvSourceMode.DUMMY,
-                            onClick = { onUpdateDraft(config.copy(xmltvMode = XmltvSourceMode.DUMMY)) },
+                    if (activeProfile == null && !config.hasValidM3uSource()) {
+                        Text(
+                            text = strings.dummyXmltvDescription,
+                            color = RetroColors.DirectvNavyDark,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.SemiBold,
                         )
-                        RetroChoiceButton(
-                            label = strings.modeXmltvUrl,
-                            selected = config.xmltvMode == XmltvSourceMode.URL,
-                            onClick = { onUpdateDraft(config.copy(xmltvMode = XmltvSourceMode.URL)) },
-                        )
-                        RetroChoiceButton(
-                            label = strings.modeXmltvFile,
-                            selected = config.xmltvMode == XmltvSourceMode.FILE,
-                            onClick = { onUpdateDraft(config.copy(xmltvMode = XmltvSourceMode.FILE)) },
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.height(9.dp))
-
-                    when (config.xmltvMode) {
-                        XmltvSourceMode.DUMMY -> {
-                            Text(
-                                text = strings.dummyXmltvDescription,
-                                color = RetroColors.DirectvNavyDark,
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.SemiBold,
-                            )
-                        }
-
-                        XmltvSourceMode.URL -> {
-                            Text(
-                                text = strings.xmltvUrlLabel,
-                                color = RetroColors.TextBlack,
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.Bold,
-                            )
-                            Spacer(modifier = Modifier.height(4.dp))
-                            RetroTextInput(
-                                value = config.xmltvUrl,
-                                onValueChange = { onUpdateDraft(config.copy(xmltvUrl = it)) },
-                                placeholder = "https://example.com/epg.xml.gz",
-                            )
-                            Spacer(modifier = Modifier.height(8.dp))
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = strings.urlUsernameLabel,
-                                        color = RetroColors.TextDark,
-                                        fontSize = 12.sp,
-                                        fontWeight = FontWeight.Bold,
-                                    )
-                                    Spacer(modifier = Modifier.height(3.dp))
-                                    RetroTextInput(
-                                        value = config.xmltvUsername,
-                                        onValueChange = { onUpdateDraft(config.copy(xmltvUsername = it)) },
-                                        placeholder = strings.urlUsernamePlaceholder,
-                                    )
-                                }
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = strings.urlPasswordLabel,
-                                        color = RetroColors.TextDark,
-                                        fontSize = 12.sp,
-                                        fontWeight = FontWeight.Bold,
-                                    )
-                                    Spacer(modifier = Modifier.height(3.dp))
-                                    RetroTextInput(
-                                        value = config.xmltvPassword,
-                                        onValueChange = { onUpdateDraft(config.copy(xmltvPassword = it)) },
-                                        placeholder = strings.urlPasswordPlaceholder,
-                                        isPassword = true,
-                                    )
-                                }
-                            }
-                        }
-
-                        XmltvSourceMode.FILE -> {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            ) {
-                                RetroActionButton(
-                                    label = strings.pickXmltvFileBtn,
-                                    highlighted = false,
-                                    onClick = onPickXmltvFile,
-                                )
-                                Text(
-                                    text = config.xmltvFileName.ifBlank {
-                                        config.xmltvFileUri.ifBlank { strings.noXmltvFileSelected }
-                                    },
-                                    color = RetroColors.DirectvNavyDark,
-                                    fontSize = 14.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f),
-                                )
-                            }
-                            Spacer(modifier = Modifier.height(6.dp))
-                            Text(
-                                text = strings.manualXmltvPathLabel,
-                                color = RetroColors.TextDark,
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.SemiBold,
-                            )
-                            Spacer(modifier = Modifier.height(4.dp))
-                            RetroTextInput(
-                                value = config.xmltvFileUri,
-                                onValueChange = { onUpdateDraft(config.copy(xmltvFileUri = it)) },
-                                placeholder = "/sdcard/Download/epg.xml",
-                            )
-                        }
+                    } else {
+                        ReadOnlyInfoRow(label = xmltvModeLabel, value = xmltvDetailValue)
                     }
                 }
 
@@ -480,7 +304,7 @@ fun SettingsOverlay(
             }
 
             // Bottom Action Bar:
-            // [Save & Load] [Load Demo (Quick)] [Reload List] [Language: ...]   ...   [Back to TV]
+            // [Load Demo (Quick)] [Reload List] [Language: ...]   ...   [Back to TV]
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -495,27 +319,21 @@ fun SettingsOverlay(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     RetroActionButton(
-                        label = if (isLoading) strings.loadingBtn else strings.saveAndLoadBtn,
-                        highlighted = true,
-                        enabled = !isLoading,
-                        onClick = { onSaveAndLoad(config) },
-                    )
-                    RetroActionButton(
                         label = strings.loadDemoQuickBtn,
                         highlighted = false,
-                        enabled = !isLoading,
+                        enabled = controlsEnabled,
                         onClick = onLoadDemo,
                     )
                     RetroActionButton(
                         label = strings.reloadListBtn,
                         highlighted = false,
-                        enabled = !isLoading && canReload,
+                        enabled = controlsEnabled && canReload,
                         onClick = onReloadList,
                     )
                     RetroActionButton(
                         label = "${strings.languageBtnPrefix}: ${activeLanguage.nativeName}",
                         highlighted = false,
-                        enabled = !isLoading,
+                        enabled = controlsEnabled,
                         onClick = onOpenLanguageSelector,
                     )
                 }
@@ -524,12 +342,42 @@ fun SettingsOverlay(
                     RetroActionButton(
                         label = strings.backToTvBtn,
                         highlighted = false,
-                        enabled = !isLoading,
+                        enabled = controlsEnabled,
                         onClick = onDismiss,
                     )
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun ReadOnlyInfoRow(
+    label: String,
+    value: String,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(Color(0xFFC5CDD8))
+            .directvSunkenBevel(thickness = 1.5.dp)
+            .padding(horizontal = 12.dp, vertical = 9.dp),
+        verticalArrangement = Arrangement.spacedBy(3.dp),
+    ) {
+        Text(
+            text = label,
+            color = RetroColors.DirectvNavy,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.ExtraBold,
+        )
+        Text(
+            text = value,
+            color = RetroColors.TextBlack,
+            fontSize = 14.sp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 
@@ -567,6 +415,7 @@ internal fun RetroSettingsSection(
 internal fun RetroChoiceButton(
     label: String,
     selected: Boolean,
+    enabled: Boolean = true,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -575,9 +424,9 @@ internal fun RetroChoiceButton(
     Box(
         modifier = modifier
             .onFocusChanged { focused = it.isFocused }
-            .focusable()
+            .focusable(enabled = enabled)
             .onPreviewKeyEvent { ev ->
-                if (ev.type == KeyEventType.KeyDown &&
+                if (enabled && ev.type == KeyEventType.KeyDown &&
                     (ev.key == Key.DirectionCenter || ev.key == Key.Enter || ev.key == Key.NumPadEnter)
                 ) {
                     onClick()
@@ -588,22 +437,24 @@ internal fun RetroChoiceButton(
             }
             .background(
                 when {
+                    !enabled -> Color(0xFF7D8590)
                     focused -> RetroColors.FocusGold
                     selected -> RetroColors.DirectvNavy
                     else -> RetroColors.PanelLightGrey
                 }
             )
             .then(
-                if (focused) Modifier.border(2.5.dp, RetroColors.FocusGoldBright)
+                if (focused && enabled) Modifier.border(2.5.dp, RetroColors.FocusGoldBright)
                 else if (selected) Modifier.directvSunkenBevel(thickness = 2.dp)
                 else Modifier.directvRaisedBevel(thickness = 2.dp)
             )
-            .clickable { onClick() }
+            .clickable(enabled = enabled) { onClick() }
             .padding(horizontal = 12.dp, vertical = 8.dp),
     ) {
         Text(
             text = if (selected) "● $label" else label,
             color = when {
+                !enabled -> RetroColors.TextDark
                 focused -> RetroColors.TextBlack
                 selected -> RetroColors.FocusGoldBright
                 else -> RetroColors.TextBlack
@@ -648,7 +499,7 @@ internal fun RetroActionButton(
                 }
             )
             .then(
-                if (focused) Modifier.border(2.5.dp, RetroColors.FocusGoldBright)
+                if (focused && enabled) Modifier.border(2.5.dp, RetroColors.FocusGoldBright)
                 else Modifier.directvRaisedBevel(thickness = 2.dp)
             )
             .clickable(enabled = enabled) { onClick() }
@@ -675,6 +526,7 @@ internal fun RetroTextInput(
     onValueChange: (String) -> Unit,
     placeholder: String,
     isPassword: Boolean = false,
+    enabled: Boolean = true,
     modifier: Modifier = Modifier,
 ) {
     var focused by remember { mutableStateOf(false) }
@@ -684,7 +536,7 @@ internal fun RetroTextInput(
             .fillMaxWidth()
             .background(RetroColors.InputBackground)
             .then(
-                if (focused) Modifier.border(2.5.dp, RetroColors.FocusGold)
+                if (focused && enabled) Modifier.border(2.5.dp, RetroColors.FocusGold)
                 else Modifier.directvSunkenBevel(thickness = 2.dp)
             )
             .padding(horizontal = 10.dp, vertical = 8.dp),
@@ -699,6 +551,7 @@ internal fun RetroTextInput(
         BasicTextField(
             value = value,
             onValueChange = onValueChange,
+            enabled = enabled,
             singleLine = true,
             visualTransformation = if (isPassword) PasswordVisualTransformation() else VisualTransformation.None,
             textStyle = TextStyle(

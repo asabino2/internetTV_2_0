@@ -96,12 +96,11 @@ fun MainScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .clickable(
+                        enabled = state.overlayMode == OverlayMode.NONE,
                         indication = null,
                         interactionSource = remember { MutableInteractionSource() },
                     ) {
-                        if (state.overlayMode == OverlayMode.NONE) {
-                            viewModel.showBanner(expandedInfo = false)
-                        }
+                        viewModel.showBanner(expandedInfo = false)
                     },
             )
 
@@ -312,19 +311,16 @@ fun MainScreen(
 
             // 8. Late-90s DIRECTV Settings Overlay (Icon 7)
             if (isSettingsStack) {
-                val canReload = state.draftConfig.hasValidM3uSource() || state.config.hasValidM3uSource()
+                val canReload = state.config.hasValidM3uSource()
                 SettingsOverlay(
-                    config = state.draftConfig,
+                    config = state.config,
                     activeLanguage = state.appLanguage,
+                    isActiveLayer = state.overlayMode == OverlayMode.SETTINGS,
                     isLoading = state.isLoadingContent,
                     statusMessage = state.statusMessage,
                     errorMessage = state.errorMessage,
                     canDismiss = state.channels.isNotEmpty(),
                     canReload = canReload,
-                    onUpdateDraft = { viewModel.updateDraftConfig(it) },
-                    onPickM3uFile = onPickM3uFile,
-                    onPickXmltvFile = onPickXmltvFile,
-                    onSaveAndLoad = { viewModel.saveAndLoadConfig(it) },
                     onLoadDemo = { viewModel.loadDemoQuick() },
                     onReloadList = { viewModel.reloadCurrentList() },
                     onOpenPlaylistManager = { viewModel.openPlaylistManager() },
@@ -346,6 +342,7 @@ fun MainScreen(
                     PlaylistManagerDialog(
                         profiles = state.config.profiles,
                         activeProfileId = state.config.activeProfileId,
+                        isActiveLayer = state.overlayMode == OverlayMode.PLAYLIST_MANAGER,
                         isLoading = state.isLoadingContent,
                         onSelectProfile = { id -> viewModel.selectPlaylistProfile(id) },
                         onCreateNew = { viewModel.openCreatePlaylistDialog() },
