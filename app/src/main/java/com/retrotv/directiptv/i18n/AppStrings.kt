@@ -149,6 +149,16 @@ data class AppStrings(
     val teletextKeypadTitle: String,
     val teletextSearchingTemplate: String,
     val teletextCachedCountTemplate: String,
+    // v0.1.1 HDR/SDR & Server Info
+    val statsDynamicRangeLabel: String,
+    val statsServerSectionHeader: String,
+    val statsServerNameLabel: String,
+    val statsServerOsLabel: String,
+    val statsServerIpLabel: String,
+    val statsServerLocationLabel: String,
+    val statsServerLocalNetwork: String,
+    val statsServerBannerHeader: String,
+    val statsServerNoBanner: String,
 ) {
     fun formatChannelSubtitle(channelNumber: Int?, channelName: String): String =
         "$channelPrefix ${channelNumber ?: ""} — $channelName"
@@ -217,7 +227,7 @@ object AppStringsProvider {
         stereoSuffix = " (Estéreo)",
         monoSuffix = " (Mono)",
         languageDialogTitle = "IDIOMA DO APLICATIVO",
-        languageDialogSubtitle = "Escolha o idioma de toda a interface do Internet TV 2.0:",
+        languageDialogSubtitle = "Escolha o idioma de toda a interface do Internet TV Neo:",
         epgTitle = "Guia de Programação",
         epgBadgeStandard = "GUIA DE PROGRAMAÇÃO",
         epgBadgeDummy = "GUIA EPG • DUMMY",
@@ -319,6 +329,15 @@ object AppStringsProvider {
         teletextKeypadTitle = "IR PARA PÁGINA (100-899)",
         teletextSearchingTemplate = "AGUARDANDO PÁGINA {page}...",
         teletextCachedCountTemplate = "{count} páginas em cache",
+        statsDynamicRangeLabel = "Faixa Dinâmica (HDR/SDR)",
+        statsServerSectionHeader = "Servidor",
+        statsServerNameLabel = "Nome do Servidor",
+        statsServerOsLabel = "Sistema Operacional",
+        statsServerIpLabel = "Endereço IP",
+        statsServerLocationLabel = "Local",
+        statsServerLocalNetwork = "Rede Local (LAN)",
+        statsServerBannerHeader = "Banner do Servidor (HTTP)",
+        statsServerNoBanner = "Nenhuma informação de banner do servidor disponível.",
     )
 
     private fun english() = AppStrings(
@@ -356,7 +375,7 @@ object AppStringsProvider {
         stereoSuffix = " (Stereo)",
         monoSuffix = " (Mono)",
         languageDialogTitle = "APP LANGUAGE",
-        languageDialogSubtitle = "Choose the interface language for Internet TV 2.0:",
+        languageDialogSubtitle = "Choose the interface language for Internet TV Neo:",
         epgTitle = "Program Guide",
         epgBadgeStandard = "PROGRAM GUIDE",
         epgBadgeDummy = "EPG GUIDE • DUMMY",
@@ -458,6 +477,15 @@ object AppStringsProvider {
         teletextKeypadTitle = "GO TO PAGE (100-899)",
         teletextSearchingTemplate = "WAITING FOR PAGE {page}...",
         teletextCachedCountTemplate = "{count} pages cached",
+        statsDynamicRangeLabel = "Dynamic Range (HDR/SDR)",
+        statsServerSectionHeader = "Server",
+        statsServerNameLabel = "Server Name",
+        statsServerOsLabel = "Operating System",
+        statsServerIpLabel = "IP Address",
+        statsServerLocationLabel = "Location",
+        statsServerLocalNetwork = "Local Network (LAN)",
+        statsServerBannerHeader = "Server Banner (HTTP)",
+        statsServerNoBanner = "No HTTP server banner information available.",
     )
 
     private fun spanish() = AppStrings(
@@ -495,7 +523,7 @@ object AppStringsProvider {
         stereoSuffix = " (Estéreo)",
         monoSuffix = " (Mono)",
         languageDialogTitle = "IDIOMA DE LA APLICACIÓN",
-        languageDialogSubtitle = "Seleccione el idioma de toda la interfaz de Internet TV 2.0:",
+        languageDialogSubtitle = "Seleccione el idioma de toda la interfaz de Internet TV Neo:",
         epgTitle = "Guía de Programación",
         epgBadgeStandard = "GUÍA DE PROGRAMACIÓN",
         epgBadgeDummy = "GUÍA EPG • DUMMY",
@@ -597,6 +625,15 @@ object AppStringsProvider {
         teletextKeypadTitle = "IR A PÁGINA (100-899)",
         teletextSearchingTemplate = "BUSCANDO PÁGINA {page}...",
         teletextCachedCountTemplate = "{count} páginas en caché",
+        statsDynamicRangeLabel = "Rango Dinámico (HDR/SDR)",
+        statsServerSectionHeader = "Servidor",
+        statsServerNameLabel = "Nombre del Servidor",
+        statsServerOsLabel = "Sistema Operativo",
+        statsServerIpLabel = "Dirección IP",
+        statsServerLocationLabel = "Ubicación",
+        statsServerLocalNetwork = "Red Local (LAN)",
+        statsServerBannerHeader = "Banner del Servidor (HTTP)",
+        statsServerNoBanner = "No hay información de banner del servidor disponible.",
     )
 
     private fun french() = AppStrings(
@@ -634,7 +671,7 @@ object AppStringsProvider {
         stereoSuffix = " (Stéréo)",
         monoSuffix = " (Mono)",
         languageDialogTitle = "LANGUE DE L'APPLICATION",
-        languageDialogSubtitle = "Choisissez la langue de toute l'interface d'Internet TV 2.0 :",
+        languageDialogSubtitle = "Choisissez la langue de toute l'interface d'Internet TV Neo :",
         epgTitle = "Guide des Programmes",
         epgBadgeStandard = "GUIDE DES PROGRAMMES",
         epgBadgeDummy = "GUIDE EPG • DUMMY",
@@ -736,6 +773,15 @@ object AppStringsProvider {
         teletextKeypadTitle = "ALLER À LA PAGE (100-899)",
         teletextSearchingTemplate = "RECHERCHE PAGE {page}...",
         teletextCachedCountTemplate = "{count} pages en cache",
+        statsDynamicRangeLabel = "Plage Dynamique (HDR/SDR)",
+        statsServerSectionHeader = "Serveur",
+        statsServerNameLabel = "Nom du Serveur",
+        statsServerOsLabel = "Système d'Exploitation",
+        statsServerIpLabel = "Adresse IP",
+        statsServerLocationLabel = "Localisation",
+        statsServerLocalNetwork = "Réseau Local (LAN)",
+        statsServerBannerHeader = "Bannière du Serveur (HTTP)",
+        statsServerNoBanner = "Aucune information de bannière serveur disponible.",
     )
 
     private fun italian() = AppStrings(
@@ -773,7 +819,7 @@ object AppStringsProvider {
         stereoSuffix = " (Stereo)",
         monoSuffix = " (Mono)",
         languageDialogTitle = "LINGUA DELL'APP",
-        languageDialogSubtitle = "Scegli la lingua dell'intera interfaccia di Internet TV 2.0:",
+        languageDialogSubtitle = "Scegli la lingua dell'intera interfaccia di Internet TV Neo:",
         epgTitle = "Guida Programmi",
         epgBadgeStandard = "GUIDA PROGRAMMI",
         epgBadgeDummy = "GUIDA EPG • DUMMY",
@@ -875,6 +921,15 @@ object AppStringsProvider {
         teletextKeypadTitle = "VAI A PAGINA (100-899)",
         teletextSearchingTemplate = "RICERCA PAGINA {page}...",
         teletextCachedCountTemplate = "{count} pagine in cache",
+        statsDynamicRangeLabel = "Gamma Dinamica (HDR/SDR)",
+        statsServerSectionHeader = "Server",
+        statsServerNameLabel = "Nome Server",
+        statsServerOsLabel = "Sistema Operativo",
+        statsServerIpLabel = "Indirizzo IP",
+        statsServerLocationLabel = "Località",
+        statsServerLocalNetwork = "Rete Locale (LAN)",
+        statsServerBannerHeader = "Banner del Server (HTTP)",
+        statsServerNoBanner = "Nessuna informazione di banner del server disponibile.",
     )
 
     private fun polish() = AppStrings(
@@ -912,7 +967,7 @@ object AppStringsProvider {
         stereoSuffix = " (Stereo)",
         monoSuffix = " (Mono)",
         languageDialogTitle = "JĘZYK APLIKACJI",
-        languageDialogSubtitle = "Wybierz język interfejsu Internet TV 2.0:",
+        languageDialogSubtitle = "Wybierz język interfejsu Internet TV Neo:",
         epgTitle = "Przewodnik Programowy",
         epgBadgeStandard = "PRZEWODNIK EPG",
         epgBadgeDummy = "EPG • DUMMY",
@@ -1014,6 +1069,15 @@ object AppStringsProvider {
         teletextKeypadTitle = "PRZEJDŹ DO STRONY (100-899)",
         teletextSearchingTemplate = "SZUKANIE STRONY {page}...",
         teletextCachedCountTemplate = "{count} stron w pamięci",
+        statsDynamicRangeLabel = "Zakres Dynamiczny (HDR/SDR)",
+        statsServerSectionHeader = "Serwer",
+        statsServerNameLabel = "Nazwa Serwera",
+        statsServerOsLabel = "System Operacyjny",
+        statsServerIpLabel = "Adres IP",
+        statsServerLocationLabel = "Lokalizacja",
+        statsServerLocalNetwork = "Sieć Lokalna (LAN)",
+        statsServerBannerHeader = "Baner Serwera (HTTP)",
+        statsServerNoBanner = "Brak informacji o banerze HTTP serwera.",
     )
 
     private fun turkish() = AppStrings(
@@ -1051,7 +1115,7 @@ object AppStringsProvider {
         stereoSuffix = " (Stereo)",
         monoSuffix = " (Mono)",
         languageDialogTitle = "UYGULAMA DİLİ",
-        languageDialogSubtitle = "Internet TV 2.0 arayüz dilini seçin:",
+        languageDialogSubtitle = "Internet TV Neo arayüz dilini seçin:",
         epgTitle = "Yayın Akışı",
         epgBadgeStandard = "YAYIN AKIŞI (EPG)",
         epgBadgeDummy = "EPG REHBERİ • DUMMY",
@@ -1153,6 +1217,15 @@ object AppStringsProvider {
         teletextKeypadTitle = "SAYFAYA GİT (100-899)",
         teletextSearchingTemplate = "SAYFA {page} ARANIYOR...",
         teletextCachedCountTemplate = "{count} sayfa önbellekte",
+        statsDynamicRangeLabel = "Dinamik Aralık (HDR/SDR)",
+        statsServerSectionHeader = "Sunucu",
+        statsServerNameLabel = "Sunucu Adı",
+        statsServerOsLabel = "İşletim Sistemi",
+        statsServerIpLabel = "IP Adresi",
+        statsServerLocationLabel = "Konum",
+        statsServerLocalNetwork = "Yerel Ağ (LAN)",
+        statsServerBannerHeader = "Sunucu Başlığı (HTTP)",
+        statsServerNoBanner = "HTTP sunucu başlık bilgisi bulunamadı.",
     )
 
     private fun chinese() = AppStrings(
@@ -1190,7 +1263,7 @@ object AppStringsProvider {
         stereoSuffix = " (立体声)",
         monoSuffix = " (单声道)",
         languageDialogTitle = "应用语言",
-        languageDialogSubtitle = "选择 Internet TV 2.0 界面显示语言：",
+        languageDialogSubtitle = "选择 Internet TV Neo 界面显示语言：",
         epgTitle = "电子节目指南",
         epgBadgeStandard = "电子节目指南",
         epgBadgeDummy = "EPG 指南 • 模拟数据",
@@ -1292,6 +1365,15 @@ object AppStringsProvider {
         teletextKeypadTitle = "跳转到页面 (100-899)",
         teletextSearchingTemplate = "正在等待第 {page} 页...",
         teletextCachedCountTemplate = "已缓存 {count} 页",
+        statsDynamicRangeLabel = "动态范围 (HDR/SDR)",
+        statsServerSectionHeader = "服务器",
+        statsServerNameLabel = "服务器名称",
+        statsServerOsLabel = "操作系统",
+        statsServerIpLabel = "IP 地址",
+        statsServerLocationLabel = "位置",
+        statsServerLocalNetwork = "局域网 (LAN)",
+        statsServerBannerHeader = "服务器标头 (HTTP)",
+        statsServerNoBanner = "暂无服务器 HTTP 标头信息。",
     )
 
     private fun russian() = AppStrings(
@@ -1329,7 +1411,7 @@ object AppStringsProvider {
         stereoSuffix = " (Стерео)",
         monoSuffix = " (Моно)",
         languageDialogTitle = "ЯЗЫК ПРИЛОЖЕНИЯ",
-        languageDialogSubtitle = "Выберите язык интерфейса Internet TV 2.0:",
+        languageDialogSubtitle = "Выберите язык интерфейса Internet TV Neo:",
         epgTitle = "Программа передач",
         epgBadgeStandard = "ПРОГРАММА ПЕРЕДАЧ",
         epgBadgeDummy = "ТЕЛЕГИД • DUMMY",
@@ -1431,6 +1513,15 @@ object AppStringsProvider {
         teletextKeypadTitle = "ПЕРЕЙТИ НА СТРАНИЦУ (100-899)",
         teletextSearchingTemplate = "ПОИСК СТРАНИЦЫ {page}...",
         teletextCachedCountTemplate = "В кэше страниц: {count}",
+        statsDynamicRangeLabel = "Динамический диапазон (HDR/SDR)",
+        statsServerSectionHeader = "Сервер",
+        statsServerNameLabel = "Имя сервера",
+        statsServerOsLabel = "Операционная система",
+        statsServerIpLabel = "IP-адрес",
+        statsServerLocationLabel = "Расположение",
+        statsServerLocalNetwork = "Локальная сеть (LAN)",
+        statsServerBannerHeader = "Баннер сервера (HTTP)",
+        statsServerNoBanner = "Нет данных HTTP-баннера сервера.",
     )
 
     private fun ukrainian() = AppStrings(
@@ -1468,7 +1559,7 @@ object AppStringsProvider {
         stereoSuffix = " (Стерео)",
         monoSuffix = " (Моно)",
         languageDialogTitle = "МОВА ДОДАТКА",
-        languageDialogSubtitle = "Виберіть мову інтерфейсу Internet TV 2.0:",
+        languageDialogSubtitle = "Виберіть мову інтерфейсу Internet TV Neo:",
         epgTitle = "Програма передач",
         epgBadgeStandard = "ПРОГРАМА ПЕРЕДАЧ",
         epgBadgeDummy = "ТЕЛЕГІД • DUMMY",
@@ -1570,5 +1661,14 @@ object AppStringsProvider {
         teletextKeypadTitle = "ПЕРЕЙТИ НА СТОРІНКУ (100-899)",
         teletextSearchingTemplate = "ПОШУК СТОРІНКИ {page}...",
         teletextCachedCountTemplate = "У кеші сторінок: {count}",
+        statsDynamicRangeLabel = "Динамічний діапазон (HDR/SDR)",
+        statsServerSectionHeader = "Сервер",
+        statsServerNameLabel = "Назва сервера",
+        statsServerOsLabel = "Операційна система",
+        statsServerIpLabel = "IP-адреса",
+        statsServerLocationLabel = "Місцезнаходження",
+        statsServerLocalNetwork = "Локальна мережа (LAN)",
+        statsServerBannerHeader = "Банер сервера (HTTP)",
+        statsServerNoBanner = "Немає даних HTTP-банера сервера.",
     )
 }

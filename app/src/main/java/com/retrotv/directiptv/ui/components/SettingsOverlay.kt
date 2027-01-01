@@ -99,7 +99,7 @@ fun SettingsOverlay(
                 .directvRaisedBevel(thickness = 3.dp)
                 .padding(6.dp),
         ) {
-            // Classic DIRECTV Navy Header with Internet TV 2.0 Logo
+            // Classic DIRECTV Navy Header with Internet TV Neo Logo
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -123,7 +123,7 @@ fun SettingsOverlay(
                     ) {
                         Image(
                             painter = painterResource(id = R.drawable.app_logo),
-                            contentDescription = "Internet TV 2.0",
+                            contentDescription = "Internet TV Neo",
                             contentScale = ContentScale.Fit,
                             modifier = Modifier.fillMaxSize(),
                         )
@@ -154,7 +154,7 @@ fun SettingsOverlay(
                         .padding(horizontal = 10.dp, vertical = 4.dp),
                 ) {
                     Text(
-                        text = "INTERNET TV 2.0  •  v0.1.0",
+                        text = "INTERNET TV NEO  •  v0.1.1",
                         color = RetroColors.FocusGoldBright,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.ExtraBold,

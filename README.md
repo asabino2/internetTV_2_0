@@ -1,10 +1,10 @@
 <p align="center">
-  <img src="images/logo.png" alt="Internet TV 2.0 Logo" width="220" />
+  <img src="images/logo.png" alt="Internet TV Neo Logo" width="220" />
 </p>
 
-# Internet TV 2.0
+# Internet TV Neo
 
-**Internet TV 2.0** is a retro-styled IPTV player for **Android TV** inspired by the original **InternetTV** application created in the late 1990s and the iconic late-1990s DIRECTV satellite receiver On-Screen Display (OSD).
+**Internet TV Neo** is a retro-styled IPTV player for **Android TV** inspired by the original **InternetTV** application created in the late 1990s and the iconic late-1990s DIRECTV satellite receiver On-Screen Display (OSD).
 
 Built with **Kotlin**, **Jetpack Compose**, and **AndroidX Media3 (ExoPlayer)**, it brings the unmistakable 3D-beveled CRT set-top box aesthetic—translucent channel banner, expanded synopsis panel, classic navy/gold EPG grid, and D-pad-first remote navigation—to modern Android TV devices.
 
@@ -60,7 +60,7 @@ Built with **Kotlin**, **Jetpack Compose**, and **AndroidX Media3 (ExoPlayer)**,
 ### Banner Action Icons (Left to Right)
 
 1. **Program Info** — Expands or collapses the full program description panel beneath the banner.
-2. **Stream Statistics** — Opens the live technical stream statistics popup (URL, codecs, container, HD/SD/LQ quality, real-time bitrate, transfer speed, audio tracks, subtitle tracks with charset, and stream metadata).
+2. **Stream Statistics** — Opens the live technical stream statistics popup (URL, codecs, container, HD/SD/LQ quality, HDR/SDR dynamic range, real-time bitrate, transfer speed, audio tracks, subtitle tracks with charset, stream metadata, and Server info with HTTP banner & GeoIP location).
 3. **Audio Language** — Opens the audio track selector popup (when multiple audio tracks exist).
 4. **Subtitles (CC)** — Opens the subtitle selector popup (includes **Off / No subtitles**).
 5. **Teletext** — Opens the full-screen DVB Teletext viewer when the active stream carries DVB Teletext (automatically disabled when the channel has no Teletext).
@@ -147,6 +147,11 @@ adb install -r app/build/outputs/apk/release/app-release.apk
 ---
 
 ## Changelog
+
+### v0.1.1
+- **Rebranding to Internet TV Neo**: Renamed the application to **Internet TV Neo** across launcher icons, Android TV Leanback banner, settings header, stats dialog, `README.md`, and all 10 localized languages, with the new `@TV INTERNET TV NEO` logo.
+- **HDR / SDR Dynamic Range Indicator**: Added a dedicated **Dynamic Range (HDR/SDR)** row directly below the HD/SD/LQ quality indicator in the Stream Statistics popup, identifying `HDR` (`HDR10 / PQ`, `HLG`, `Dolby Vision`) vs `SDR` along with color space (`BT.2020`, `BT.709`, `BT.601`) and bit depth when reported by the stream.
+- **Server & HTTP Banner Section in Stream Statistics**: Added a new **Server** group displaying the server name (e.g. `HTS/tvheadend`, `nginx`, `cloudflare`), inferred operating system, connected server IP address, geographic location (City, State, and Country for public IPs, or Local Network / LAN for private addresses), ISP/ASN when available, TLS version/cipher, and all captured HTTP response banner headers (`HTTP/1.1 200 OK`, `Server`, `Cache-Control`, `Connection`, `Content-Type`, `Content-Length`, `Via`, `X-Cache`, etc.).
 
 ### v0.1.0
 - **Full DVB Teletext Support (ETSI EN 300 472 / ETS 300 706 Level 1.5)**:

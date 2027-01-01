@@ -202,10 +202,15 @@ class IptvPlayerManager(
     val teletextEngine = EbuTeletextEngine()
     val teletextState: StateFlow<TeletextUiSnapshot> = teletextEngine.snapshot
 
+    private val serverInspector = ServerInspector(okHttpClient) {
+        mainHandler.post { refreshStatsSnapshot() }
+    }
+
     // Dedicated playback OkHttpClient with responsive timeouts so offline streams fail promptly
     private val playbackHttpClient: OkHttpClient = okHttpClient.newBuilder()
         .connectTimeout(10, TimeUnit.SECONDS)
         .readTimeout(12, TimeUnit.SECONDS)
+        .addNetworkInterceptor(serverInspector.networkInterceptor)
         .build()
 
     private val okHttpDataSourceFactory = OkHttpDataSource.Factory(playbackHttpClient)
@@ -453,6 +458,7 @@ class IptvPlayerManager(
         icyBitrateBps = -1
         collectedStreamMetadata.clear()
         teletextEngine.resetForNewChannel()
+        serverInspector.resetForChannel(channel.streamUrl)
         synchronized(transferLock) { transferSamples.clear() }
         cancelTuningTimeout()
         cancelReconnect()
@@ -541,6 +547,7 @@ class IptvPlayerManager(
         icyBitrateBps = -1
         collectedStreamMetadata.clear()
         teletextEngine.resetForNewChannel()
+        serverInspector.clear()
         synchronized(transferLock) { transferSamples.clear() }
         cancelTuningTimeout()
         cancelReconnect()
@@ -566,6 +573,7 @@ class IptvPlayerManager(
         isAutoReconnecting = false
         reconnectAttempt = 0
         teletextEngine.resetForNewChannel()
+        serverInspector.release()
         cancelTuningTimeout()
         cancelReconnect()
         player.removeListener(listener)
@@ -892,6 +900,8 @@ class IptvPlayerManager(
             else -> strings.statsUnavailable
         }
 
+        val (dynamicRangeBadge, dynamicRangeDetail) = detectDynamicRange(videoFormat, isAudioOnly, height > 0)
+
         val resolutionStr = if (width > 0 && height > 0) {
             if (fps > 0f) "${width}x${height} @ ${String.format(Locale.US, "%.2f", fps)} fps"
             else "${width}x${height}"
@@ -1044,6 +1054,8 @@ class IptvPlayerManager(
             videoCodec = videoCodecStr,
             videoResolution = resolutionStr,
             videoQualityTier = qualityTier,
+            videoDynamicRange = dynamicRangeBadge,
+            videoDynamicRangeDetail = dynamicRangeDetail,
             videoFrameRate = fps,
             videoFormatBitrateBps = videoFormat?.bitrate?.takeIf { it > 0 }
                 ?: videoFormat?.averageBitrate?.takeIf { it > 0 }
@@ -1058,8 +1070,73 @@ class IptvPlayerManager(
             audioTracks = audioTrackStats,
             subtitleTracks = subtitleTrackStats,
             metadataEntries = metadataEntryList,
+            serverInfo = serverInspector.buildSnapshot(strings),
             isAudioOnly = isAudioOnly,
         )
+    }
+
+    private fun detectDynamicRange(
+        videoFormat: Format?,
+        isAudioOnly: Boolean,
+        hasVideoFrame: Boolean,
+    ): Pair<String, String> {
+        if (isAudioOnly || (videoFormat == null && !hasVideoFrame)) {
+            return "" to strings.statsUnavailable
+        }
+
+        val mime = videoFormat?.sampleMimeType.orEmpty()
+        val codecs = videoFormat?.codecs?.lowercase(Locale.US).orEmpty()
+        val colorInfo = videoFormat?.colorInfo
+
+        val isDolbyVision = mime == MimeTypes.VIDEO_DOLBY_VISION ||
+            codecs.startsWith("dvhe") || codecs.startsWith("dvh1") ||
+            codecs.startsWith("dav1") || codecs.startsWith("dva1")
+
+        val transfer = colorInfo?.colorTransfer ?: Format.NO_VALUE
+        val isPq = transfer == C.COLOR_TRANSFER_ST2084
+        val isHlg = transfer == C.COLOR_TRANSFER_HLG
+        val hasHdrStatic = colorInfo?.hdrStaticInfo != null
+
+        val colorSpaceLabel = when (colorInfo?.colorSpace) {
+            C.COLOR_SPACE_BT2020 -> "BT.2020"
+            C.COLOR_SPACE_BT709 -> "BT.709"
+            C.COLOR_SPACE_BT601 -> "BT.601"
+            else -> ""
+        }
+        val bitDepthLabel = colorInfo?.lumaBitdepth?.takeIf { it > 0 }?.let { "${it}-bit" }.orEmpty()
+
+        val badge: String
+        val standard: String
+        when {
+            isDolbyVision -> {
+                badge = "HDR"
+                standard = "Dolby Vision"
+            }
+            isPq -> {
+                badge = "HDR"
+                standard = "HDR10 / PQ"
+            }
+            isHlg -> {
+                badge = "HDR"
+                standard = "HLG"
+            }
+            hasHdrStatic -> {
+                badge = "HDR"
+                standard = "HDR10"
+            }
+            else -> {
+                badge = "SDR"
+                standard = ""
+            }
+        }
+
+        val extras = listOf(standard, colorSpaceLabel, bitDepthLabel).filter { it.isNotBlank() }
+        val detail = if (extras.isNotEmpty()) {
+            "$badge (${extras.joinToString(" • ")})"
+        } else {
+            badge
+        }
+        return badge to detail
     }
 
     private fun appendFormatMetadataToMap(metadata: Metadata?, target: MutableMap<String, String>) {

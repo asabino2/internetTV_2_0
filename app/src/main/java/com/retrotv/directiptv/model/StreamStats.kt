@@ -22,12 +22,26 @@ data class MetadataEntryStats(
     val value: String,
 )
 
+data class ServerStatsInfo(
+    val serverName: String = "",
+    val operatingSystem: String = "",
+    val ipAddress: String = "",
+    val hostAndPort: String = "",
+    val location: String = "",
+    val isp: String = "",
+    val httpStatusLine: String = "",
+    val tlsInfo: String = "",
+    val bannerHeaders: List<MetadataEntryStats> = emptyList(),
+)
+
 data class StreamStats(
     val streamUrl: String = "",
     val container: String = "",
     val videoCodec: String = "",
     val videoResolution: String = "",
     val videoQualityTier: String = "", // HD, SD, LQ, or Audio-only
+    val videoDynamicRange: String = "", // HDR or SDR
+    val videoDynamicRangeDetail: String = "", // e.g. HDR10 / PQ • BT.2020 • 10-bit
     val videoFrameRate: Float = 0f,
     val videoFormatBitrateBps: Int = -1,
     val realtimeBitrateBps: Long = 0L,
@@ -40,6 +54,7 @@ data class StreamStats(
     val audioTracks: List<AudioTrackStatsInfo> = emptyList(),
     val subtitleTracks: List<SubtitleTrackStatsInfo> = emptyList(),
     val metadataEntries: List<MetadataEntryStats> = emptyList(),
+    val serverInfo: ServerStatsInfo = ServerStatsInfo(),
     val isAudioOnly: Boolean = false,
 )
 

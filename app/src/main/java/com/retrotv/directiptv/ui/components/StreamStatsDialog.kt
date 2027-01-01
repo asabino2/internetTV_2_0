@@ -139,6 +139,11 @@ fun StreamStatsDialog(
                 highlightBadge = stats.videoQualityTier.takeIf { it.startsWith("HD") || it == "SD" || it == "LQ" },
             )
             StatsKeyValueRow(
+                label = strings.statsDynamicRangeLabel,
+                value = stats.videoDynamicRangeDetail.ifBlank { strings.statsUnavailable },
+                highlightBadge = stats.videoDynamicRange.takeIf { it == "HDR" || it == "SDR" },
+            )
+            StatsKeyValueRow(
                 label = strings.statsVideoCodecLabel,
                 value = stats.videoCodec.ifBlank { strings.statsUnavailable },
             )
@@ -229,6 +234,44 @@ fun StreamStatsDialog(
                     )
                 }
             }
+
+            // Server Section (Server Name, OS, IP, Location + full HTTP Server Banner)
+            val srv = stats.serverInfo
+            StatsSubHeader(text = strings.statsServerSectionHeader)
+            StatsKeyValueRow(
+                label = strings.statsServerNameLabel,
+                value = srv.serverName.ifBlank { strings.statsUnavailable },
+                maxLines = 2,
+            )
+            StatsKeyValueRow(
+                label = strings.statsServerOsLabel,
+                value = srv.operatingSystem.ifBlank { strings.statsUnavailable },
+            )
+            StatsKeyValueRow(
+                label = strings.statsServerIpLabel,
+                value = srv.ipAddress.ifBlank { strings.statsUnavailable },
+            )
+            StatsKeyValueRow(
+                label = strings.statsServerLocationLabel,
+                value = srv.location.ifBlank { strings.statsUnavailable },
+                maxLines = 2,
+            )
+            if (srv.bannerHeaders.isNotEmpty()) {
+                StatsSubHeader(text = "${strings.statsServerBannerHeader} (${srv.bannerHeaders.size})")
+                srv.bannerHeaders.forEach { header ->
+                    StatsKeyValueRow(
+                        label = header.key,
+                        value = header.value,
+                        maxLines = 2,
+                    )
+                }
+            } else {
+                StatsListItemRow(
+                    text = strings.statsServerNoBanner,
+                    isActive = false,
+                    activeBadge = "",
+                )
+            }
         }
 
         // Bottom Hint Strip
@@ -246,7 +289,7 @@ fun StreamStatsDialog(
                 fontWeight = FontWeight.Bold,
             )
             Text(
-                text = "INTERNET TV 2.0",
+                text = "INTERNET TV NEO",
                 color = RetroColors.DirectvNavyDark,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.ExtraBold,
@@ -282,6 +325,8 @@ private fun StatsKeyValueRow(
         Spacer(modifier = Modifier.width(8.dp))
         if (highlightBadge != null) {
             val badgeBg = when {
+                highlightBadge == "HDR" -> Color(0xFF8A2BE2)
+                highlightBadge == "SDR" -> Color(0xFF3E5673)
                 highlightBadge.startsWith("HD") -> Color(0xFF1F6A3B)
                 highlightBadge == "SD" -> RetroColors.DirectvNavy
                 else -> Color(0xFF8C5319)
