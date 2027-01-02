@@ -18,10 +18,12 @@ import com.retrotv.directiptv.model.Channel
 import com.retrotv.directiptv.model.EpgData
 import com.retrotv.directiptv.model.M3uSourceMode
 import com.retrotv.directiptv.model.PlaylistProfile
+import com.retrotv.directiptv.model.TunerDeviceInfo
 import com.retrotv.directiptv.model.XmltvSourceMode
 import com.retrotv.directiptv.player.IptvPlayerManager
 import com.retrotv.directiptv.player.PlayerStateSnapshot
 import com.retrotv.directiptv.teletext.TeletextUiSnapshot
+import com.retrotv.directiptv.tuner.DvbTunerRepository
 import com.retrotv.directiptv.ui.components.BannerActionIcon
 import com.retrotv.directiptv.ui.components.EPG_SLOT_DURATION_MS
 import com.retrotv.directiptv.ui.components.EPG_WINDOW_DURATION_MS
@@ -51,6 +53,8 @@ enum class OverlayMode {
     SETTINGS,
     PLAYLIST_MANAGER,
     PLAYLIST_EDITOR,
+    PLAYLIST_DELETE_CONFIRM,
+    TUNER_EDITOR,
     LANGUAGE_DIALOG,
     THEME_DIALOG,
 }
@@ -74,6 +78,9 @@ data class MainUiState(
     val draftConfig: AppConfig = AppConfig(),
     val editingProfile: PlaylistProfile? = null,
     val isCreatingNewProfile: Boolean = false,
+    val pendingDeleteProfile: PlaylistProfile? = null,
+    val availableTunerDevices: List<TunerDeviceInfo> = emptyList(),
+    val editingTunerDeviceId: String = "",
     val editorErrorMessage: String? = null,
     val isLoadingContent: Boolean = false,
     val statusMessage: String? = null,
@@ -96,6 +103,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private val contentLoader = ContentLoader(application)
     private val configRepository = ConfigRepository(application)
+    private val dvbTunerRepository = DvbTunerRepository(application)
     val playerManager = IptvPlayerManager(application, contentLoader.httpClient, initialStrings)
 
     private val _uiState = MutableStateFlow(
@@ -150,25 +158,37 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
         }
 
-        // Restore persisted config (including saved language & theme) on launch
+        // Restore persisted config (including saved language, theme & detected DVB tuners) on launch
         viewModelScope.launch {
+            val detectedTuners = dvbTunerRepository.detectConnectedTuners()
             val saved = configRepository.readConfig()
             val resolvedLang = AppLanguage.resolve(saved.appLanguageCode)
             val resolvedTheme = AppTheme.fromId(saved.appThemeId)
             val resolvedStrings = AppStringsProvider.forLanguage(resolvedLang)
             playerManager.updateStrings(resolvedStrings)
 
+            val resolvedTunerId = saved.selectedTunerDeviceId.takeIf { id ->
+                detectedTuners.any { it.id == id }
+            } ?: detectedTuners.firstOrNull()?.id.orEmpty()
+            val normalizedSaved = if (resolvedTunerId != saved.selectedTunerDeviceId) {
+                saved.copy(selectedTunerDeviceId = resolvedTunerId)
+            } else {
+                saved
+            }
+
             _uiState.update {
                 it.copy(
                     appLanguage = resolvedLang,
                     appTheme = resolvedTheme,
                     strings = resolvedStrings,
-                    config = saved,
-                    draftConfig = saved,
+                    config = normalizedSaved,
+                    draftConfig = normalizedSaved,
+                    availableTunerDevices = detectedTuners,
+                    editingTunerDeviceId = resolvedTunerId,
                 )
             }
-            if (saved.hasCompletedInitialSetup && saved.hasValidM3uSource()) {
-                loadPlaylistAndEpg(saved, keepSettingsOpenOnError = true)
+            if (normalizedSaved.hasCompletedInitialSetup && normalizedSaved.hasValidM3uSource()) {
+                loadPlaylistAndEpg(normalizedSaved, keepSettingsOpenOnError = true)
             } else {
                 _uiState.update {
                     it.copy(
@@ -257,10 +277,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
         val defaultName = when (configToSave.m3uMode) {
             M3uSourceMode.DEMO -> s.modeDemo
+            M3uSourceMode.INTERNAL_TUNER -> s.internalTunerName
             M3uSourceMode.FILE -> configToSave.m3uFileName.ifBlank { "${s.playlistDefaultNamePrefix} 1" }
             M3uSourceMode.URL -> "${s.playlistDefaultNamePrefix} ${(configToSave.profiles.size).coerceAtLeast(1)}"
         }
-        val activeProf = configToSave.toProfileSnapshot(defaultName)
+        val activeProf = when (configToSave.m3uMode) {
+            M3uSourceMode.DEMO -> PlaylistProfile.fixedDemoProfile(s.modeDemo)
+            M3uSourceMode.INTERNAL_TUNER -> PlaylistProfile.fixedInternalTunerProfile(s.internalTunerName)
+            else -> configToSave.toProfileSnapshot(defaultName)
+        }
         val normalized = configToSave.withActiveProfile(activeProf).copy(hasCompletedInitialSetup = true)
         viewModelScope.launch {
             configRepository.saveConfig(normalized)
@@ -282,7 +307,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 return
             }
         }
-        val activeProf = rawConfig.toProfileSnapshot("${s.playlistDefaultNamePrefix} 1")
+        val activeProf = when (rawConfig.m3uMode) {
+            M3uSourceMode.DEMO -> PlaylistProfile.fixedDemoProfile(s.modeDemo)
+            M3uSourceMode.INTERNAL_TUNER -> PlaylistProfile.fixedInternalTunerProfile(s.internalTunerName)
+            else -> rawConfig.toProfileSnapshot("${s.playlistDefaultNamePrefix} 1")
+        }
         val targetConfig = rawConfig.withActiveProfile(activeProf).copy(hasCompletedInitialSetup = true)
         viewModelScope.launch {
             configRepository.saveConfig(targetConfig)
@@ -297,12 +326,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun loadDemoQuick() {
         val state = _uiState.value
         val s = state.strings
-        val existingDemo = state.config.profiles.firstOrNull { it.m3uMode == M3uSourceMode.DEMO }
-        val demoProfile = existingDemo ?: PlaylistProfile(
-            name = s.modeDemo,
-            m3uMode = M3uSourceMode.DEMO,
-            xmltvMode = XmltvSourceMode.DUMMY,
-        )
+        val demoProfile = PlaylistProfile.fixedDemoProfile(s.modeDemo)
         val demoConfig = state.config.withActiveProfile(demoProfile).copy(hasCompletedInitialSetup = true)
         _uiState.update { it.copy(draftConfig = demoConfig) }
         viewModelScope.launch {
@@ -311,12 +335,150 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    // --- DVB / ISDB-T / ATSC Tuner Discovery & Fixed Internal Tuner ---
+
+    fun refreshTunerDevices() {
+        val detected = dvbTunerRepository.detectConnectedTuners()
+        _uiState.update { state ->
+            val validSelected = state.config.selectedTunerDeviceId.takeIf { id ->
+                detected.any { it.id == id }
+            } ?: detected.firstOrNull()?.id.orEmpty()
+            val validEditing = state.editingTunerDeviceId.takeIf { id ->
+                detected.any { it.id == id }
+            } ?: validSelected
+            state.copy(
+                availableTunerDevices = detected,
+                config = state.config.copy(selectedTunerDeviceId = validSelected),
+                draftConfig = state.draftConfig.copy(selectedTunerDeviceId = validSelected),
+                editingTunerDeviceId = validEditing,
+            )
+        }
+    }
+
+    fun selectInternalTunerPlaylist() {
+        val state = _uiState.value
+        val s = state.strings
+        val devices = dvbTunerRepository.detectConnectedTuners()
+        val chosenId = state.config.selectedTunerDeviceId.takeIf { id ->
+            devices.any { it.id == id }
+        } ?: devices.firstOrNull()?.id.orEmpty()
+        val tunerProfile = PlaylistProfile.fixedInternalTunerProfile(s.internalTunerName)
+        val updatedConfig = state.config
+            .withActiveProfile(tunerProfile)
+            .copy(
+                selectedTunerDeviceId = chosenId,
+                hasCompletedInitialSetup = true,
+            )
+        _uiState.update {
+            it.copy(
+                availableTunerDevices = devices,
+                config = updatedConfig,
+                draftConfig = updatedConfig,
+                overlayMode = OverlayMode.SETTINGS,
+                errorMessage = null,
+            )
+        }
+        viewModelScope.launch {
+            configRepository.saveConfig(updatedConfig)
+            loadPlaylistAndEpg(updatedConfig, keepSettingsOpenOnError = true)
+        }
+    }
+
+    fun openInternalTunerEditor() {
+        val devices = dvbTunerRepository.detectConnectedTuners()
+        val state = _uiState.value
+        val currentSelected = state.config.selectedTunerDeviceId.takeIf { id ->
+            devices.any { it.id == id }
+        } ?: devices.firstOrNull()?.id.orEmpty()
+        _uiState.update {
+            it.copy(
+                availableTunerDevices = devices,
+                editingTunerDeviceId = currentSelected,
+                editorErrorMessage = null,
+                overlayMode = OverlayMode.TUNER_EDITOR,
+            )
+        }
+    }
+
+    fun selectEditingTunerDevice(deviceId: String) {
+        _uiState.update {
+            it.copy(
+                editingTunerDeviceId = deviceId,
+                editorErrorMessage = null,
+            )
+        }
+    }
+
+    fun closeInternalTunerEditor() {
+        _uiState.update {
+            it.copy(
+                editorErrorMessage = null,
+                overlayMode = OverlayMode.PLAYLIST_MANAGER,
+            )
+        }
+    }
+
+    fun saveInternalTunerSelection(activateImmediately: Boolean) {
+        val state = _uiState.value
+        val s = state.strings
+        val chosenId = state.editingTunerDeviceId.takeIf { id ->
+            state.availableTunerDevices.any { it.id == id }
+        } ?: state.availableTunerDevices.firstOrNull()?.id.orEmpty()
+
+        if (chosenId.isBlank()) {
+            _uiState.update { it.copy(editorErrorMessage = s.internalTunerNoDevicesFound) }
+            return
+        }
+
+        val isCurrentlyTunerActive = state.config.activeProfileId == PlaylistProfile.FIXED_TUNER_PROFILE_ID
+        val updatedConfig = if (activateImmediately || isCurrentlyTunerActive) {
+            val tunerProfile = PlaylistProfile.fixedInternalTunerProfile(s.internalTunerName)
+            state.config
+                .withActiveProfile(tunerProfile)
+                .copy(
+                    selectedTunerDeviceId = chosenId,
+                    hasCompletedInitialSetup = if (activateImmediately) true else state.config.hasCompletedInitialSetup,
+                )
+        } else {
+            state.config.copy(selectedTunerDeviceId = chosenId)
+        }
+
+        if (activateImmediately) {
+            _uiState.update {
+                it.copy(
+                    config = updatedConfig,
+                    draftConfig = updatedConfig,
+                    editorErrorMessage = null,
+                    overlayMode = OverlayMode.SETTINGS,
+                )
+            }
+            viewModelScope.launch {
+                configRepository.saveConfig(updatedConfig)
+                loadPlaylistAndEpg(updatedConfig, keepSettingsOpenOnError = true)
+            }
+        } else {
+            _uiState.update {
+                it.copy(
+                    config = updatedConfig,
+                    draftConfig = updatedConfig,
+                    editorErrorMessage = null,
+                    overlayMode = OverlayMode.PLAYLIST_MANAGER,
+                )
+            }
+            viewModelScope.launch {
+                configRepository.saveSelectedTunerDeviceId(chosenId)
+            }
+        }
+    }
+
     // --- Multi-Playlist Profile Manager & Editor ---
 
     fun openPlaylistManager() {
+        refreshTunerDevices()
         _uiState.update {
             it.copy(
                 overlayMode = OverlayMode.PLAYLIST_MANAGER,
+                pendingDeleteProfile = null,
                 editorErrorMessage = null,
             )
         }
@@ -326,6 +488,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _uiState.update {
             it.copy(
                 overlayMode = OverlayMode.SETTINGS,
+                pendingDeleteProfile = null,
                 editorErrorMessage = null,
             )
         }
@@ -350,9 +513,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun openEditPlaylistDialog(profile: PlaylistProfile) {
+        if (profile.isFixedDemo) return
+        if (profile.isFixedInternalTuner) {
+            openInternalTunerEditor()
+            return
+        }
+        val editableMode = if (profile.m3uMode == M3uSourceMode.FILE) M3uSourceMode.FILE else M3uSourceMode.URL
         _uiState.update {
             it.copy(
-                editingProfile = profile,
+                editingProfile = profile.copy(m3uMode = editableMode),
                 isCreatingNewProfile = false,
                 editorErrorMessage = null,
                 overlayMode = OverlayMode.PLAYLIST_EDITOR,
@@ -382,16 +551,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun saveEditingProfile(activateImmediately: Boolean) {
         val state = _uiState.value
         val s = state.strings
-        val draft = state.editingProfile ?: return
+        val rawDraft = state.editingProfile ?: return
+        val enforcedMode = if (rawDraft.m3uMode == M3uSourceMode.FILE) M3uSourceMode.FILE else M3uSourceMode.URL
+        val draft = rawDraft.copy(m3uMode = enforcedMode)
         if (!draft.hasValidM3uSource()) {
             _uiState.update { it.copy(editorErrorMessage = s.invalidM3uError) }
             return
         }
 
         val fallbackName = when (draft.m3uMode) {
-            M3uSourceMode.DEMO -> s.modeDemo
             M3uSourceMode.FILE -> draft.m3uFileName.ifBlank { "${s.playlistDefaultNamePrefix} ${state.config.profiles.size + 1}" }
-            M3uSourceMode.URL -> "${s.playlistDefaultNamePrefix} ${state.config.profiles.size + 1}"
+            else -> "${s.playlistDefaultNamePrefix} ${state.config.profiles.size + 1}"
         }
         val cleanProfile = draft.copy(
             name = draft.name.trim().ifBlank { fallbackName },
@@ -403,14 +573,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             xmltvPassword = if (draft.xmltvMode == XmltvSourceMode.URL) draft.xmltvPassword else "",
         )
 
-        val currentProfiles = state.config.profiles
+        val currentProfiles = state.config.profiles.filterNot { it.isFixed }
         val updatedProfiles = if (currentProfiles.any { it.id == cleanProfile.id }) {
             currentProfiles.map { if (it.id == cleanProfile.id) cleanProfile else it }
         } else {
             currentProfiles + cleanProfile
         }
 
-        val shouldActivate = activateImmediately || updatedProfiles.size == 1
+        val shouldActivate = activateImmediately
         val isEditingActive = state.config.activeProfileId == cleanProfile.id
 
         val updatedConfig = when {
@@ -452,6 +622,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun selectPlaylistProfile(profileId: String) {
+        when (profileId) {
+            PlaylistProfile.FIXED_DEMO_PROFILE_ID -> {
+                loadDemoQuick()
+                return
+            }
+            PlaylistProfile.FIXED_TUNER_PROFILE_ID -> {
+                selectInternalTunerPlaylist()
+                return
+            }
+        }
         val state = _uiState.value
         val target = state.config.profiles.firstOrNull { it.id == profileId } ?: return
         val updatedConfig = state.config.withActiveProfile(target).copy(hasCompletedInitialSetup = true)
@@ -469,9 +649,42 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun requestDeletePlaylist(profile: PlaylistProfile) {
+        if (profile.isFixed) return
+        _uiState.update {
+            it.copy(
+                pendingDeleteProfile = profile,
+                overlayMode = OverlayMode.PLAYLIST_DELETE_CONFIRM,
+            )
+        }
+    }
+
+    fun cancelDeletePlaylist() {
+        _uiState.update {
+            it.copy(
+                pendingDeleteProfile = null,
+                overlayMode = OverlayMode.PLAYLIST_MANAGER,
+            )
+        }
+    }
+
+    fun confirmDeletePlaylist() {
+        val target = _uiState.value.pendingDeleteProfile ?: return
+        _uiState.update {
+            it.copy(
+                pendingDeleteProfile = null,
+                overlayMode = OverlayMode.PLAYLIST_MANAGER,
+            )
+        }
+        deletePlaylistProfile(target.id)
+    }
+
     fun deletePlaylistProfile(profileId: String) {
+        if (profileId == PlaylistProfile.FIXED_DEMO_PROFILE_ID ||
+            profileId == PlaylistProfile.FIXED_TUNER_PROFILE_ID
+        ) return
         val state = _uiState.value
-        val remaining = state.config.profiles.filterNot { it.id == profileId }
+        val remaining = state.config.profiles.filterNot { it.id == profileId || it.isFixed }
         val deletedWasActive = state.config.activeProfileId == profileId
 
         val updatedConfig = if (deletedWasActive) {
@@ -482,6 +695,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 AppConfig(
                     appLanguageCode = state.config.appLanguageCode,
                     appThemeId = state.config.appThemeId,
+                    selectedTunerDeviceId = state.config.selectedTunerDeviceId,
                     hasCompletedInitialSetup = false,
                     profiles = emptyList(),
                     activeProfileId = "",
@@ -621,6 +835,57 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
 
             try {
+                if (config.m3uMode == M3uSourceMode.INTERNAL_TUNER) {
+                    val devices = dvbTunerRepository.detectConnectedTuners()
+                    val selectedDevice = devices.firstOrNull { it.id == config.selectedTunerDeviceId }
+                        ?: devices.firstOrNull()
+                        ?: throw IllegalStateException(_uiState.value.strings.internalTunerNoDevicesFound)
+
+                    playerManager.setStreamCredentials("", "", "")
+                    playerManager.setActiveTunerDevice(selectedDevice)
+                    _uiState.update {
+                        it.copy(
+                            availableTunerDevices = devices,
+                            statusMessage = it.strings.internalTunerLoadingStatus,
+                        )
+                    }
+
+                    val now = System.currentTimeMillis()
+                    val tunerResult = dvbTunerRepository.loadChannelsAndEpg(
+                        device = selectedDevice,
+                        nowMs = now,
+                        missingEpgBehavior = config.missingEpgBehavior,
+                    )
+                    if (tunerResult.channels.isEmpty()) {
+                        throw IllegalStateException(_uiState.value.strings.internalTunerNoChannelsError)
+                    }
+
+                    val currentStrings = _uiState.value.strings
+                    val safeIndex = config.lastChannelIndex.coerceIn(0, tunerResult.channels.lastIndex)
+                    val epgLabel = if (tunerResult.epgData.isDummy) currentStrings.dummyXmltvTag else currentStrings.internalTunerEpgTag
+                    val normalizedConfig = config.copy(selectedTunerDeviceId = selectedDevice.id)
+
+                    _uiState.update {
+                        it.copy(
+                            channels = tunerResult.channels,
+                            currentChannelIndex = safeIndex,
+                            epgData = tunerResult.epgData,
+                            config = normalizedConfig,
+                            draftConfig = normalizedConfig,
+                            isLoadingContent = false,
+                            statusMessage = currentStrings.formatChannelsReady(tunerResult.channels.size, epgLabel),
+                            errorMessage = null,
+                            overlayMode = OverlayMode.BANNER,
+                            isInfoExpanded = false,
+                            focusedBannerIconIndex = 0,
+                        )
+                    }
+
+                    tuneToChannelIndex(safeIndex, showBanner = true, autoHideMs = 6000L)
+                    return@launch
+                }
+
+                playerManager.setActiveTunerDevice(null)
                 if (config.m3uMode == M3uSourceMode.URL) {
                     playerManager.setStreamCredentials(config.m3uUrl, config.m3uUsername, config.m3uPassword)
                 } else {
@@ -635,6 +900,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         password = config.m3uPassword,
                     )
                     M3uSourceMode.FILE -> contentLoader.loadTextFromUriOrPath(config.m3uFileUri)
+                    M3uSourceMode.INTERNAL_TUNER -> ""
                 }
 
                 val parsedChannels = M3uParser.parse(m3uText)
@@ -970,6 +1236,22 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun handleRemoteKeyDown(keyCode: Int): Boolean {
         val state = _uiState.value
 
+        if (state.overlayMode == OverlayMode.PLAYLIST_DELETE_CONFIRM) {
+            if (keyCode == KeyEvent.KEYCODE_BACK && !state.isLoadingContent) {
+                cancelDeletePlaylist()
+                return true
+            }
+            return false
+        }
+
+        if (state.overlayMode == OverlayMode.TUNER_EDITOR) {
+            if (keyCode == KeyEvent.KEYCODE_BACK && !state.isLoadingContent) {
+                closeInternalTunerEditor()
+                return true
+            }
+            return false
+        }
+
         if (state.overlayMode == OverlayMode.PLAYLIST_EDITOR) {
             if (keyCode == KeyEvent.KEYCODE_BACK && !state.isLoadingContent) {
                 closePlaylistEditor()
@@ -1015,6 +1297,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             OverlayMode.SETTINGS,
             OverlayMode.PLAYLIST_MANAGER,
             OverlayMode.PLAYLIST_EDITOR,
+            OverlayMode.PLAYLIST_DELETE_CONFIRM,
+            OverlayMode.TUNER_EDITOR,
             -> false
         }
     }

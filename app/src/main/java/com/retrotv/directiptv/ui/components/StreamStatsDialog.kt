@@ -192,6 +192,8 @@ fun StreamStatsDialog(
         }
 
         // Scrollable Stats Body
+        val isTuner = stats.isTunerSource || channel.isTunerChannel
+        val tunerStats = stats.tunerStats
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -214,11 +216,42 @@ fun StreamStatsDialog(
                 .padding(10.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            StatsKeyValueRow(
-                label = strings.statsUrlLabel,
-                value = stats.streamUrl.ifBlank { channel.streamUrl },
-                maxLines = 2,
-            )
+            if (isTuner) {
+                val freqVal = tunerStats?.frequency?.ifBlank { strings.statsUnavailable } ?: strings.statsUnavailable
+                val symVal = tunerStats?.symbolRate?.ifBlank { strings.statsUnavailable } ?: strings.statsUnavailable
+                val fecVal = tunerStats?.fec?.ifBlank { strings.statsUnavailable } ?: strings.statsUnavailable
+                val virtualVal = tunerStats?.virtualChannel.orEmpty()
+                val realVal = tunerStats?.realChannel?.ifBlank { channel.number.toString() } ?: channel.number.toString()
+
+                StatsKeyValueRow(
+                    label = strings.statsTunerFrequencyLabel,
+                    value = freqVal,
+                )
+                StatsKeyValueRow(
+                    label = strings.statsTunerSymbolRateLabel,
+                    value = symVal,
+                )
+                StatsKeyValueRow(
+                    label = strings.statsTunerFecLabel,
+                    value = fecVal,
+                )
+                if (virtualVal.isNotBlank()) {
+                    StatsKeyValueRow(
+                        label = strings.statsTunerVirtualChannelLabel,
+                        value = virtualVal,
+                    )
+                }
+                StatsKeyValueRow(
+                    label = strings.statsTunerRealChannelLabel,
+                    value = realVal,
+                )
+            } else {
+                StatsKeyValueRow(
+                    label = strings.statsUrlLabel,
+                    value = stats.streamUrl.ifBlank { channel.streamUrl },
+                    maxLines = 2,
+                )
+            }
             StatsKeyValueRow(
                 label = strings.statsQualityLabel,
                 value = qualityValue,
@@ -321,7 +354,8 @@ fun StreamStatsDialog(
                 }
             }
 
-            // Server Section (Server Name, OS, IP, Location, ISP, Content-Type)
+            // Server Section (IPTV: Server Name, OS, IP, Location, ISP, Content-Type;
+            // Internal Tuner: Local TV Name, OS, Location, Content-Type, DEVICE — no IP/ISP)
             val srv = stats.serverInfo
             StatsSubHeader(text = strings.statsServerSectionHeader)
             StatsKeyValueRow(
@@ -333,25 +367,37 @@ fun StreamStatsDialog(
                 label = strings.statsServerOsLabel,
                 value = srv.operatingSystem.ifBlank { strings.statsUnavailable },
             )
-            StatsKeyValueRow(
-                label = strings.statsServerIpLabel,
-                value = srv.ipAddress.ifBlank { strings.statsUnavailable },
-            )
+            if (!isTuner) {
+                StatsKeyValueRow(
+                    label = strings.statsServerIpLabel,
+                    value = srv.ipAddress.ifBlank { strings.statsUnavailable },
+                )
+            }
             StatsKeyValueRow(
                 label = strings.statsServerLocationLabel,
                 value = srv.location.ifBlank { strings.statsUnavailable },
                 maxLines = 2,
             )
-            StatsKeyValueRow(
-                label = strings.statsServerIspLabel,
-                value = srv.isp.ifBlank { strings.statsUnavailable },
-                maxLines = 2,
-            )
+            if (!isTuner) {
+                StatsKeyValueRow(
+                    label = strings.statsServerIspLabel,
+                    value = srv.isp.ifBlank { strings.statsUnavailable },
+                    maxLines = 2,
+                )
+            }
             StatsKeyValueRow(
                 label = strings.statsServerContentTypeLabel,
                 value = srv.contentType.ifBlank { strings.statsUnavailable },
                 maxLines = 2,
             )
+            if (isTuner) {
+                StatsKeyValueRow(
+                    label = strings.statsServerDeviceLabel,
+                    value = srv.deviceName.ifBlank { tunerStats?.deviceDisplay.orEmpty() }
+                        .ifBlank { strings.statsUnavailable },
+                    maxLines = 2,
+                )
+            }
         }
 
         // Bottom Hint Strip

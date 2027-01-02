@@ -12,9 +12,10 @@ Built with **Kotlin**, **Jetpack Compose**, and **AndroidX Media3 (ExoPlayer)**,
 
 ## Key Features
 
-- **Multi-Playlist M3U / XMLTV Manager & Optional URL Authentication**
-  - Save, edit, delete, and switch between multiple M3U + XMLTV source pairs (with one active pair loaded at a time).
-  - Supports **HTTP/HTTPS URLs** (with optional **Username** and **Password** Basic authentication when URL mode is selected), **local files** (`.m3u` / `.m3u8` / `.xml` / `.xml.gz`), built-in **Demo Channels**, and automatic **Dummy XMLTV**.
+- **Multi-Playlist M3U / XMLTV Manager, Fixed Demo & Internal DVB/ISDB-T/ATSC Tuner**
+  - Save, edit, delete (with confirmation dialog), and switch between multiple user M3U + XMLTV source pairs (with one active source loaded at a time).
+  - Includes a built-in fixed **Demo Channels** playlist (use-only, non-editable, non-deletable) and, whenever a DVB-T/T2, DVB-S/S2, DVB-C, ISDB-T, or ATSC tuner is connected or built into the Android TV, a fixed **Internal Tuner** (`Sintonizador Interno`) playlist with a hardware device selector reading broadcast channels and EPG directly from the tuner.
+  - Supports **HTTP/HTTPS URLs** (with optional **Username** and **Password** Basic authentication when URL mode is selected), **local files** (`.m3u` / `.m3u8` / `.xml` / `.xml.gz`), and automatic **Dummy XMLTV**.
   - Supports `#EXTINF` metadata (`tvg-id`, `tvg-name`, `tvg-logo`, `tvg-chno`, `group-title`) and `#EXTVLCOPT` (`http-user-agent`, `http-referrer`).
 - **XMLTV Guide & Automatic Dummy XMLTV**
   - Load Electronic Program Guide data from an **HTTP/HTTPS URL** or **local file**, with automatic detection for both plain `.xml` and GZIP-compressed `.xml.gz` files.
@@ -97,7 +98,9 @@ app/src/main/java/com/retrotv/directiptv/
 │   └── AppStrings.kt                # Complete localized string tables for all 13 languages
 ├── model/                           # Channel, Program, EpgData, TrackOption, SourceConfig
 ├── player/
-│   └── IptvPlayerManager.kt         # Media3 ExoPlayer wrapper & audio/subtitle track control
+│   └── IptvPlayerManager.kt         # Media3 ExoPlayer wrapper, TvView tuner state & track control
+├── tuner/
+│   └── DvbTunerRepository.kt        # Android TV TIF, USB DVB & Linux DVB tuner detection, channels & EPG loader
 └── ui/
     ├── MainViewModel.kt             # App state machine, remote key handling, reload & EPG logic
     ├── MainScreen.kt                # Fullscreen PlayerView + OSD overlay orchestration
@@ -156,6 +159,21 @@ adb install -r app/build/outputs/apk/release/app-release.apk
 ---
 
 ## Changelog
+
+### v1.6.0
+- **Fixed "Demo Channels" Playlist**:
+  - Removed the Demo Channels mode from the New / Edit Playlist editor (user-created playlists now focus exclusively on M3U URL and Local File sources).
+  - Promoted **Demo Channels** to a permanent fixed playlist inside the Playlist Manager with only the **Use** action (cannot be edited or deleted).
+- **Playlist Deletion Confirmation Popup**:
+  - Deleting any user-created playlist now displays a themed confirmation dialog (`DIRECTV 90s`, `SKY UK 2000s`, and `SKY Latin America 2003`) asking the user to confirm before removing the list.
+- **Fixed "Internal Tuner" (`Sintonizador Interno`) for DVB / ISDB-T / ATSC Hardware**:
+  - Automatically detects built-in Android TV tuners (TV Input Framework / Tuner HAL), Linux DVB frontends (`/dev/dvb`), and USB-connected DVB-T/T2, DVB-S/S2, DVB-C, ISDB-T, and ATSC dongles (with live USB attach/detach refresh).
+  - When tuner hardware is present, displays a fixed **Internal Tuner** (`Sintonizador Interno`) playlist in the Playlist Manager with **Use** and **Edit** actions only (cannot be deleted).
+  - Opening **Edit** on **Internal Tuner** displays a dedicated **DVB Device Picker** listing all connected tuner devices instead of M3U/XMLTV URL or file fields, reading channels, live playback (`TvView`), audio/subtitle tracks, and broadcast EPG directly from the selected tuner.
+- **Internal Tuner Stream Statistics View**:
+  - When playing from **Internal Tuner**, the Stream Statistics popup replaces the **Stream URL** row with RF tuning parameters: **Frequency**, **Symbol Rate**, **FEC**, **Virtual Channel** (shown when present), and **Real Channel**.
+  - The **Server** section displays the local Android TV's own hardware & OS details (omitting **IP Address** and **ISP**) and adds a new **`DEVICE`** field showing the name and model of the active DVB tuner device.
+  - Fully localized all new strings across all 13 supported languages.
 
 ### v1.5.1
 - **New Theme: `SKY Latin America 2003 (OpenTV)`**:

@@ -1,8 +1,15 @@
 package com.retrotv.directiptv.ui
 
 import android.graphics.Color as AndroidColor
+import android.media.tv.TvInputManager
+import android.media.tv.TvTrackInfo
+import android.media.tv.TvView
+import android.net.Uri
 import android.view.ViewGroup
 import androidx.annotation.OptIn
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -41,9 +48,15 @@ import androidx.media3.ui.CaptionStyleCompat
 import androidx.media3.ui.PlayerView
 import com.retrotv.directiptv.i18n.AppLanguage
 import com.retrotv.directiptv.i18n.LocalAppStrings
+import com.retrotv.directiptv.model.AudioTrackOption
+import com.retrotv.directiptv.model.AudioTrackStatsInfo
+import com.retrotv.directiptv.model.SubtitleTrackOption
+import com.retrotv.directiptv.model.SubtitleTrackStatsInfo
 import com.retrotv.directiptv.player.PlaybackStatus
 import com.retrotv.directiptv.ui.components.ChannelBannerOverlay
+import com.retrotv.directiptv.ui.components.DeletePlaylistConfirmDialog
 import com.retrotv.directiptv.ui.components.DirectvEpgOverlay
+import com.retrotv.directiptv.ui.components.InternalTunerEditorDialog
 import com.retrotv.directiptv.ui.components.MediaMetadataOverlay
 import com.retrotv.directiptv.ui.components.PlaylistEditorDialog
 import com.retrotv.directiptv.ui.components.PlaylistManagerDialog
@@ -89,45 +102,161 @@ fun MainScreen(
                 .fillMaxSize()
                 .background(Color.Black),
         ) {
-            // 1. Fullscreen Media3 ExoPlayer surface (handles video + subtitle rendering)
-            AndroidView(
-                factory = { ctx ->
-                    PlayerView(ctx).apply {
-                        player = viewModel.playerManager.player
-                        useController = false
-                        isFocusable = false
-                        isFocusableInTouchMode = false
-                        keepScreenOn = true
-                        layoutParams = ViewGroup.LayoutParams(
-                            ViewGroup.LayoutParams.MATCH_PARENT,
-                            ViewGroup.LayoutParams.MATCH_PARENT,
-                        )
-                        subtitleView?.setStyle(
-                            CaptionStyleCompat(
-                                AndroidColor.WHITE,
-                                AndroidColor.argb(185, 0, 0, 0),
-                                AndroidColor.TRANSPARENT,
-                                CaptionStyleCompat.EDGE_TYPE_DROP_SHADOW,
-                                AndroidColor.BLACK,
-                                null,
-                            )
-                        )
+            // 1. Fullscreen Playback Surface:
+            //    Native Android TV TvView for hardware DVB/ISDB-T/ATSC tuner channels,
+            //    or Media3 ExoPlayer PlayerView for IPTV / Demo channels.
+            val useTvView = currentChannel?.isTunerChannel == true &&
+                !currentChannel.tunerParams?.tunerInputId.isNullOrBlank() &&
+                !currentChannel.tunerParams?.tvChannelUri.isNullOrBlank()
+
+            if (useTvView) {
+                val tvInputId = currentChannel!!.tunerParams!!.tunerInputId!!
+                val tvChannelUri = currentChannel.tunerParams!!.tvChannelUri!!
+                var tvViewRef by remember { mutableStateOf<TvView?>(null) }
+
+                DisposableEffect(viewModel.playerManager) {
+                    viewModel.playerManager.onTunerTrackSelected = { isSubtitle, trackId ->
+                        val tv = tvViewRef
+                        if (tv != null) {
+                            if (isSubtitle) {
+                                tv.setCaptionEnabled(trackId != null)
+                                tv.selectTrack(TvTrackInfo.TYPE_SUBTITLE, trackId)
+                            } else {
+                                tv.selectTrack(TvTrackInfo.TYPE_AUDIO, trackId)
+                            }
+                        }
                     }
-                },
-                modifier = Modifier
-                    .fillMaxSize()
-                    .clickable(
-                        enabled = state.overlayMode == OverlayMode.NONE,
-                        indication = null,
-                        interactionSource = remember { MutableInteractionSource() },
-                    ) {
-                        viewModel.showBanner(expandedInfo = false)
+                    onDispose {
+                        viewModel.playerManager.onTunerTrackSelected = null
+                        runCatching { tvViewRef?.reset() }
+                    }
+                }
+
+                AndroidView(
+                    factory = { ctx ->
+                        TvView(ctx).apply {
+                            isFocusable = false
+                            isFocusableInTouchMode = false
+                            keepScreenOn = true
+                            layoutParams = ViewGroup.LayoutParams(
+                                ViewGroup.LayoutParams.MATCH_PARENT,
+                                ViewGroup.LayoutParams.MATCH_PARENT,
+                            )
+                            setCallback(object : TvView.TvInputCallback() {
+                                override fun onConnectionFailed(inputId: String?) {
+                                    viewModel.playerManager.onTvViewVideoUnavailable(
+                                        reasonMessage = strings.signalNetworkErrorReason,
+                                        isBuffering = false,
+                                    )
+                                }
+
+                                override fun onDisconnected(inputId: String?) {
+                                    viewModel.playerManager.onTvViewVideoUnavailable(
+                                        reasonMessage = strings.signalStreamEndedReason,
+                                        isBuffering = false,
+                                    )
+                                }
+
+                                override fun onVideoAvailable(inputId: String?) {
+                                    viewModel.playerManager.onTvViewVideoAvailable()
+                                }
+
+                                override fun onVideoUnavailable(inputId: String?, reason: Int) {
+                                    val buffering = reason == TvInputManager.VIDEO_UNAVAILABLE_REASON_TUNING ||
+                                        reason == TvInputManager.VIDEO_UNAVAILABLE_REASON_BUFFERING
+                                    val msg = when (reason) {
+                                        TvInputManager.VIDEO_UNAVAILABLE_REASON_WEAK_SIGNAL -> strings.signalNetworkErrorReason
+                                        else -> strings.playbackFailedMsg
+                                    }
+                                    viewModel.playerManager.onTvViewVideoUnavailable(
+                                        reasonMessage = msg,
+                                        isBuffering = buffering,
+                                    )
+                                }
+
+                                override fun onVideoSizeChanged(inputId: String?, width: Int, height: Int) {
+                                    viewModel.playerManager.onTvViewVideoSizeChanged(width, height)
+                                }
+
+                                override fun onTracksChanged(inputId: String?, tracks: MutableList<TvTrackInfo>?) {
+                                    syncTvViewTracks(this@apply, tracks.orEmpty(), viewModel, strings)
+                                }
+
+                                override fun onTrackSelected(inputId: String?, type: Int, trackId: String?) {
+                                    val audio = runCatching { getTracks(TvTrackInfo.TYPE_AUDIO) }.getOrNull().orEmpty()
+                                    val subs = runCatching { getTracks(TvTrackInfo.TYPE_SUBTITLE) }.getOrNull().orEmpty()
+                                    syncTvViewTracks(this@apply, audio + subs, viewModel, strings)
+                                }
+                            })
+                            tvViewRef = this
+                        }
                     },
-            )
+                    update = { tvView ->
+                        tvViewRef = tvView
+                        val key = "$tvInputId|$tvChannelUri"
+                        if (tvView.tag != key) {
+                            tvView.tag = key
+                            runCatching { tvView.tune(tvInputId, Uri.parse(tvChannelUri)) }
+                                .onFailure {
+                                    viewModel.playerManager.onTvViewVideoUnavailable(
+                                        reasonMessage = it.message ?: strings.playbackFailedMsg,
+                                        isBuffering = false,
+                                    )
+                                }
+                        }
+                    },
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .clickable(
+                            enabled = state.overlayMode == OverlayMode.NONE,
+                            indication = null,
+                            interactionSource = remember { MutableInteractionSource() },
+                        ) {
+                            viewModel.showBanner(expandedInfo = false)
+                        },
+                )
+            } else {
+                AndroidView(
+                    factory = { ctx ->
+                        PlayerView(ctx).apply {
+                            player = viewModel.playerManager.player
+                            useController = false
+                            isFocusable = false
+                            isFocusableInTouchMode = false
+                            keepScreenOn = true
+                            layoutParams = ViewGroup.LayoutParams(
+                                ViewGroup.LayoutParams.MATCH_PARENT,
+                                ViewGroup.LayoutParams.MATCH_PARENT,
+                            )
+                            subtitleView?.setStyle(
+                                CaptionStyleCompat(
+                                    AndroidColor.WHITE,
+                                    AndroidColor.argb(185, 0, 0, 0),
+                                    AndroidColor.TRANSPARENT,
+                                    CaptionStyleCompat.EDGE_TYPE_DROP_SHADOW,
+                                    AndroidColor.BLACK,
+                                    null,
+                                )
+                            )
+                        }
+                    },
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .clickable(
+                            enabled = state.overlayMode == OverlayMode.NONE,
+                            indication = null,
+                            interactionSource = remember { MutableInteractionSource() },
+                        ) {
+                            viewModel.showBanner(expandedInfo = false)
+                        },
+                )
+            }
 
             val isSettingsStack = state.overlayMode == OverlayMode.SETTINGS ||
                 state.overlayMode == OverlayMode.PLAYLIST_MANAGER ||
                 state.overlayMode == OverlayMode.PLAYLIST_EDITOR ||
+                state.overlayMode == OverlayMode.PLAYLIST_DELETE_CONFIRM ||
+                state.overlayMode == OverlayMode.TUNER_EDITOR ||
                 state.overlayMode == OverlayMode.LANGUAGE_DIALOG ||
                 state.overlayMode == OverlayMode.THEME_DIALOG
 
@@ -437,6 +566,7 @@ fun MainScreen(
                     config = state.config,
                     activeLanguage = state.appLanguage,
                     activeTheme = state.appTheme,
+                    availableTunerDevices = state.availableTunerDevices,
                     isActiveLayer = state.overlayMode == OverlayMode.SETTINGS,
                     isLoading = state.isLoadingContent,
                     statusMessage = state.statusMessage,
@@ -452,9 +582,11 @@ fun MainScreen(
                 )
             }
 
-            // 8b. Multi-Playlist Manager Popup (Create / Edit / Delete / Select M3U+XMLTV pair)
+            // 8b. Multi-Playlist Manager Popup (Fixed Demo, Fixed Internal Tuner if hardware present, + User Playlists)
             if (state.overlayMode == OverlayMode.PLAYLIST_MANAGER ||
-                state.overlayMode == OverlayMode.PLAYLIST_EDITOR
+                state.overlayMode == OverlayMode.PLAYLIST_EDITOR ||
+                state.overlayMode == OverlayMode.PLAYLIST_DELETE_CONFIRM ||
+                state.overlayMode == OverlayMode.TUNER_EDITOR
             ) {
                 Box(
                     modifier = Modifier
@@ -465,18 +597,21 @@ fun MainScreen(
                     PlaylistManagerDialog(
                         profiles = state.config.profiles,
                         activeProfileId = state.config.activeProfileId,
+                        availableTunerDevices = state.availableTunerDevices,
+                        selectedTunerDeviceId = state.config.selectedTunerDeviceId,
                         isActiveLayer = state.overlayMode == OverlayMode.PLAYLIST_MANAGER,
                         isLoading = state.isLoadingContent,
                         onSelectProfile = { id -> viewModel.selectPlaylistProfile(id) },
                         onCreateNew = { viewModel.openCreatePlaylistDialog() },
                         onEditProfile = { prof -> viewModel.openEditPlaylistDialog(prof) },
-                        onDeleteProfile = { id -> viewModel.deletePlaylistProfile(id) },
+                        onEditInternalTuner = { viewModel.openInternalTunerEditor() },
+                        onRequestDeleteProfile = { prof -> viewModel.requestDeletePlaylist(prof) },
                         onDismiss = { viewModel.closePlaylistManager() },
                     )
                 }
             }
 
-            // 8c. Create / Edit Playlist Profile Popup (includes optional URL Username & Password)
+            // 8c. Create / Edit Playlist Profile Popup (URL & Local File only; optional URL Username & Password)
             if (state.overlayMode == OverlayMode.PLAYLIST_EDITOR && state.editingProfile != null) {
                 Box(
                     modifier = Modifier
@@ -495,6 +630,44 @@ fun MainScreen(
                         onSaveAndUse = { viewModel.saveEditingProfile(activateImmediately = true) },
                         onSaveOnly = { viewModel.saveEditingProfile(activateImmediately = false) },
                         onCancel = { viewModel.closePlaylistEditor() },
+                    )
+                }
+            }
+
+            // 8d. Delete Playlist Confirmation Popup
+            if (state.overlayMode == OverlayMode.PLAYLIST_DELETE_CONFIRM && state.pendingDeleteProfile != null) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(Color(0xAA000000)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    DeletePlaylistConfirmDialog(
+                        profile = state.pendingDeleteProfile!!,
+                        onConfirmDelete = { viewModel.confirmDeletePlaylist() },
+                        onCancel = { viewModel.cancelDeletePlaylist() },
+                    )
+                }
+            }
+
+            // 8e. Internal Tuner Device Picker Popup (shown when editing the fixed Internal Tuner playlist)
+            if (state.overlayMode == OverlayMode.TUNER_EDITOR) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(Color(0xAA000000)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    InternalTunerEditorDialog(
+                        devices = state.availableTunerDevices,
+                        selectedDeviceId = state.editingTunerDeviceId,
+                        errorMessage = state.editorErrorMessage,
+                        isLoading = state.isLoadingContent,
+                        onSelectDevice = { id -> viewModel.selectEditingTunerDevice(id) },
+                        onRefreshDevices = { viewModel.refreshTunerDevices() },
+                        onSaveAndUse = { viewModel.saveInternalTunerSelection(activateImmediately = true) },
+                        onSaveOnly = { viewModel.saveInternalTunerSelection(activateImmediately = false) },
+                        onCancel = { viewModel.closeInternalTunerEditor() },
                     )
                 }
             }
@@ -746,4 +919,106 @@ private fun RetroSignalStatusBox(
             )
         }
     }
+}
+
+private fun syncTvViewTracks(
+    tvView: TvView,
+    tracks: List<TvTrackInfo>,
+    viewModel: MainViewModel,
+    strings: com.retrotv.directiptv.i18n.AppStrings,
+) {
+    val selectedAudioId = runCatching { tvView.getSelectedTrack(TvTrackInfo.TYPE_AUDIO) }.getOrNull()
+    val selectedSubId = runCatching { tvView.getSelectedTrack(TvTrackInfo.TYPE_SUBTITLE) }.getOrNull()
+
+    val audioOptions = mutableListOf<AudioTrackOption>()
+    val audioStats = mutableListOf<AudioTrackStatsInfo>()
+    val subtitleOptions = mutableListOf<SubtitleTrackOption>()
+    val subtitleStats = mutableListOf<SubtitleTrackStatsInfo>()
+
+    subtitleOptions.add(
+        SubtitleTrackOption(
+            groupIndex = -1,
+            trackIndex = -1,
+            label = strings.subtitleOffOption,
+            languageCode = null,
+            isSelected = selectedSubId.isNullOrBlank(),
+            isOff = true,
+            tvTrackId = null,
+        )
+    )
+
+    tracks.forEachIndexed { idx, info ->
+        val lang = info.language?.trim().orEmpty()
+        val langLabel = if (lang.isNotBlank()) {
+            java.util.Locale.forLanguageTag(lang).displayLanguage.replaceFirstChar { it.uppercase() }.ifBlank { lang }
+        } else ""
+        when (info.type) {
+            TvTrackInfo.TYPE_AUDIO -> {
+                val chSuffix = when (info.audioChannelCount) {
+                    1 -> strings.monoSuffix
+                    2 -> strings.stereoSuffix
+                    in 3..16 -> " (${info.audioChannelCount}.0)"
+                    else -> ""
+                }
+                val label = (langLabel.ifBlank { "${strings.audioTrackFallback} ${audioOptions.size + 1}" }) + chSuffix
+                val isSel = info.id == selectedAudioId || (selectedAudioId == null && audioOptions.isEmpty())
+                audioOptions.add(
+                    AudioTrackOption(
+                        groupIndex = 0,
+                        trackIndex = idx,
+                        label = label,
+                        languageCode = lang.ifBlank { null },
+                        isSelected = isSel,
+                        tvTrackId = info.id,
+                    )
+                )
+                audioStats.add(
+                    AudioTrackStatsInfo(
+                        name = label,
+                        codec = "Broadcast Audio",
+                        language = langLabel.ifBlank { strings.statsUnavailable },
+                        channels = if (info.audioChannelCount > 0) "${info.audioChannelCount} ch" else "",
+                        bitrateBps = -1,
+                        isSelected = isSel,
+                    )
+                )
+            }
+            TvTrackInfo.TYPE_SUBTITLE -> {
+                val label = langLabel.ifBlank { "${strings.subtitleTrackFallback} ${subtitleOptions.size}" }
+                val isSel = !selectedSubId.isNullOrBlank() && info.id == selectedSubId
+                subtitleOptions.add(
+                    SubtitleTrackOption(
+                        groupIndex = 0,
+                        trackIndex = idx,
+                        label = label,
+                        languageCode = lang.ifBlank { null },
+                        isSelected = isSel,
+                        isOff = false,
+                        tvTrackId = info.id,
+                    )
+                )
+                subtitleStats.add(
+                    SubtitleTrackStatsInfo(
+                        name = label,
+                        language = langLabel.ifBlank { strings.statsUnavailable },
+                        format = "DVB / Closed Captions",
+                        charset = "UTF-8",
+                        isSelected = isSel,
+                    )
+                )
+            }
+        }
+    }
+
+    val activeAudioLabel = audioOptions.firstOrNull { it.isSelected }?.label ?: strings.defaultAudioLabel
+    val subtitlesEnabled = !selectedSubId.isNullOrBlank() && subtitleOptions.any { !it.isOff && it.isSelected }
+
+    viewModel.playerManager.onTvViewTracksUpdated(
+        audioOptions = audioOptions,
+        subtitleOptions = subtitleOptions,
+        audioStats = audioStats,
+        subtitleStats = subtitleStats,
+        activeAudioLabel = activeAudioLabel,
+        subtitlesEnabled = subtitlesEnabled,
+    )
 }

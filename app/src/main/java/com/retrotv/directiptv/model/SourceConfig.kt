@@ -6,6 +6,7 @@ enum class M3uSourceMode {
     URL,
     FILE,
     DEMO,
+    INTERNAL_TUNER,
 }
 
 enum class XmltvSourceMode {
@@ -40,8 +41,18 @@ data class PlaylistProfile(
     val missingEpgBehavior: MissingEpgBehavior = MissingEpgBehavior.DUMMY_EPG,
     val lastChannelIndex: Int = 0,
 ) {
+    val isFixedDemo: Boolean
+        get() = id == FIXED_DEMO_PROFILE_ID || m3uMode == M3uSourceMode.DEMO
+
+    val isFixedInternalTuner: Boolean
+        get() = id == FIXED_TUNER_PROFILE_ID || m3uMode == M3uSourceMode.INTERNAL_TUNER
+
+    val isFixed: Boolean
+        get() = isFixedDemo || isFixedInternalTuner
+
     fun hasValidM3uSource(): Boolean = when (m3uMode) {
         M3uSourceMode.DEMO -> true
+        M3uSourceMode.INTERNAL_TUNER -> true
         M3uSourceMode.URL -> m3uUrl.isNotBlank()
         M3uSourceMode.FILE -> m3uFileUri.isNotBlank()
     }
@@ -81,6 +92,23 @@ data class PlaylistProfile(
     }
 
     companion object {
+        const val FIXED_DEMO_PROFILE_ID = "fixed-demo-profile"
+        const val FIXED_TUNER_PROFILE_ID = "fixed-internal-tuner-profile"
+
+        fun fixedDemoProfile(displayName: String): PlaylistProfile = PlaylistProfile(
+            id = FIXED_DEMO_PROFILE_ID,
+            name = displayName,
+            m3uMode = M3uSourceMode.DEMO,
+            xmltvMode = XmltvSourceMode.DUMMY,
+        )
+
+        fun fixedInternalTunerProfile(displayName: String): PlaylistProfile = PlaylistProfile(
+            id = FIXED_TUNER_PROFILE_ID,
+            name = displayName,
+            m3uMode = M3uSourceMode.INTERNAL_TUNER,
+            xmltvMode = XmltvSourceMode.DUMMY,
+        )
+
         fun serializeList(list: List<PlaylistProfile>): String =
             list.joinToString(prefix = "[", postfix = "]", separator = ",") { it.toJsonString() }
 
@@ -255,15 +283,22 @@ data class AppConfig(
     val appLanguageCode: String = "",
     /** Selected UI theme identifier (defaults to DIRECTV 90s when blank/unknown). */
     val appThemeId: String = "",
-    /** All saved M3U/XMLTV playlist profiles (only [activeProfileId] is used at a time). */
+    /** Selected DVB / ISDB-T / ATSC tuner device ID for the fixed Internal Tuner playlist. */
+    val selectedTunerDeviceId: String = "",
+    /** All user-created M3U/XMLTV playlist profiles (fixed Demo & Internal Tuner are managed separately). */
     val profiles: List<PlaylistProfile> = emptyList(),
     val activeProfileId: String = "",
 ) {
     val activeProfile: PlaylistProfile?
-        get() = profiles.firstOrNull { it.id == activeProfileId } ?: profiles.firstOrNull()
+        get() = when (activeProfileId) {
+            PlaylistProfile.FIXED_DEMO_PROFILE_ID -> null
+            PlaylistProfile.FIXED_TUNER_PROFILE_ID -> null
+            else -> profiles.firstOrNull { it.id == activeProfileId } ?: profiles.firstOrNull()
+        }
 
     fun hasValidM3uSource(): Boolean = when (m3uMode) {
         M3uSourceMode.DEMO -> true
+        M3uSourceMode.INTERNAL_TUNER -> true
         M3uSourceMode.URL -> m3uUrl.isNotBlank()
         M3uSourceMode.FILE -> m3uFileUri.isNotBlank()
     }
@@ -279,10 +314,15 @@ data class AppConfig(
      * is stored in [profiles] and set as [activeProfileId].
      */
     fun withActiveProfile(profile: PlaylistProfile): AppConfig {
-        val updatedProfiles = if (profiles.any { it.id == profile.id }) {
-            profiles.map { if (it.id == profile.id) profile else it }
+        val updatedProfiles = if (profile.isFixed) {
+            profiles.filterNot { it.isFixed }
         } else {
-            profiles + profile
+            val cleaned = profiles.filterNot { it.isFixed }
+            if (cleaned.any { it.id == profile.id }) {
+                cleaned.map { if (it.id == profile.id) profile else it }
+            } else {
+                cleaned + profile
+            }
         }
         return copy(
             m3uMode = profile.m3uMode,

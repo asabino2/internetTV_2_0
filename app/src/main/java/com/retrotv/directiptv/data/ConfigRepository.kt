@@ -37,6 +37,7 @@ class ConfigRepository(private val context: Context) {
         val SETUP_COMPLETED = booleanPreferencesKey("setup_completed")
         val APP_LANGUAGE_CODE = stringPreferencesKey("app_language_code")
         val APP_THEME_ID = stringPreferencesKey("app_theme_id")
+        val SELECTED_TUNER_DEVICE_ID = stringPreferencesKey("selected_tuner_device_id")
         val PLAYLIST_PROFILES_JSON = stringPreferencesKey("playlist_profiles_json")
         val ACTIVE_PROFILE_ID = stringPreferencesKey("active_profile_id")
     }
@@ -63,91 +64,131 @@ class ConfigRepository(private val context: Context) {
         val setupCompleted = prefs[Keys.SETUP_COMPLETED] ?: false
         val languageCode = prefs[Keys.APP_LANGUAGE_CODE].orEmpty()
         val themeId = prefs[Keys.APP_THEME_ID].orEmpty()
+        val selectedTunerDeviceId = prefs[Keys.SELECTED_TUNER_DEVICE_ID].orEmpty()
 
-        val savedProfiles = PlaylistProfile.deserializeList(prefs[Keys.PLAYLIST_PROFILES_JSON])
+        val rawSavedProfiles = PlaylistProfile.deserializeList(prefs[Keys.PLAYLIST_PROFILES_JSON])
         val savedActiveId = prefs[Keys.ACTIVE_PROFILE_ID].orEmpty()
 
-        if (savedProfiles.isNotEmpty()) {
-            val active = savedProfiles.firstOrNull { it.id == savedActiveId } ?: savedProfiles.first()
-            AppConfig(
-                m3uMode = active.m3uMode,
-                m3uUrl = active.m3uUrl,
-                m3uUsername = active.m3uUsername,
-                m3uPassword = active.m3uPassword,
-                m3uFileUri = active.m3uFileUri,
-                m3uFileName = active.m3uFileName,
-                xmltvMode = active.xmltvMode,
-                xmltvUrl = active.xmltvUrl,
-                xmltvUsername = active.xmltvUsername,
-                xmltvPassword = active.xmltvPassword,
-                xmltvFileUri = active.xmltvFileUri,
-                xmltvFileName = active.xmltvFileName,
-                missingEpgBehavior = active.missingEpgBehavior,
-                lastChannelIndex = active.lastChannelIndex,
-                hasCompletedInitialSetup = setupCompleted,
-                appLanguageCode = languageCode,
-                appThemeId = themeId,
-                profiles = savedProfiles,
-                activeProfileId = active.id,
-            )
-        } else {
-            // Automatic migration from v0.x single-playlist configuration
-            val legacyValid = when (legacyM3uMode) {
-                M3uSourceMode.DEMO -> setupCompleted
-                M3uSourceMode.URL -> legacyM3uUrl.isNotBlank()
-                M3uSourceMode.FILE -> legacyM3uFileUri.isNotBlank()
-            }
-            val migratedProfiles = if (legacyValid) {
-                val migratedName = when (legacyM3uMode) {
-                    M3uSourceMode.DEMO -> "Demo"
-                    M3uSourceMode.FILE -> legacyM3uFileName.ifBlank { "Playlist 1" }
-                    M3uSourceMode.URL -> "Playlist 1"
-                }
-                listOf(
-                    PlaylistProfile(
-                        id = "default-profile",
-                        name = migratedName,
-                        m3uMode = legacyM3uMode,
-                        m3uUrl = legacyM3uUrl,
-                        m3uUsername = legacyM3uUser,
-                        m3uPassword = legacyM3uPass,
-                        m3uFileUri = legacyM3uFileUri,
-                        m3uFileName = legacyM3uFileName,
-                        xmltvMode = legacyXmltvMode,
-                        xmltvUrl = legacyXmltvUrl,
-                        xmltvUsername = legacyXmltvUser,
-                        xmltvPassword = legacyXmltvPass,
-                        xmltvFileUri = legacyXmltvFileUri,
-                        xmltvFileName = legacyXmltvFileName,
-                        missingEpgBehavior = legacyMissingEpg,
-                        lastChannelIndex = legacyLastChannel,
-                    )
-                )
-            } else {
-                emptyList()
-            }
+        // v1.6.0: Demo & Internal Tuner are fixed playlists; exclude any legacy persisted fixed entries from user profiles
+        val userProfiles = rawSavedProfiles.filterNot { it.isFixed }
+        val legacyWasDemoActive = savedActiveId == PlaylistProfile.FIXED_DEMO_PROFILE_ID ||
+            rawSavedProfiles.firstOrNull { it.id == savedActiveId }?.isFixedDemo == true ||
+            (savedActiveId.isBlank() && legacyM3uMode == M3uSourceMode.DEMO && setupCompleted)
+        val isInternalTunerActive = savedActiveId == PlaylistProfile.FIXED_TUNER_PROFILE_ID ||
+            (savedActiveId.isBlank() && legacyM3uMode == M3uSourceMode.INTERNAL_TUNER && setupCompleted)
 
-            AppConfig(
-                m3uMode = legacyM3uMode,
-                m3uUrl = legacyM3uUrl,
-                m3uUsername = legacyM3uUser,
-                m3uPassword = legacyM3uPass,
-                m3uFileUri = legacyM3uFileUri,
-                m3uFileName = legacyM3uFileName,
-                xmltvMode = legacyXmltvMode,
-                xmltvUrl = legacyXmltvUrl,
-                xmltvUsername = legacyXmltvUser,
-                xmltvPassword = legacyXmltvPass,
-                xmltvFileUri = legacyXmltvFileUri,
-                xmltvFileName = legacyXmltvFileName,
+        when {
+            isInternalTunerActive -> AppConfig(
+                m3uMode = M3uSourceMode.INTERNAL_TUNER,
+                xmltvMode = XmltvSourceMode.DUMMY,
                 missingEpgBehavior = legacyMissingEpg,
                 lastChannelIndex = legacyLastChannel,
                 hasCompletedInitialSetup = setupCompleted,
                 appLanguageCode = languageCode,
                 appThemeId = themeId,
-                profiles = migratedProfiles,
-                activeProfileId = migratedProfiles.firstOrNull()?.id.orEmpty(),
+                selectedTunerDeviceId = selectedTunerDeviceId,
+                profiles = userProfiles,
+                activeProfileId = PlaylistProfile.FIXED_TUNER_PROFILE_ID,
             )
+
+            legacyWasDemoActive -> AppConfig(
+                m3uMode = M3uSourceMode.DEMO,
+                xmltvMode = XmltvSourceMode.DUMMY,
+                missingEpgBehavior = legacyMissingEpg,
+                lastChannelIndex = legacyLastChannel,
+                hasCompletedInitialSetup = setupCompleted,
+                appLanguageCode = languageCode,
+                appThemeId = themeId,
+                selectedTunerDeviceId = selectedTunerDeviceId,
+                profiles = userProfiles,
+                activeProfileId = PlaylistProfile.FIXED_DEMO_PROFILE_ID,
+            )
+
+            userProfiles.isNotEmpty() -> {
+                val active = userProfiles.firstOrNull { it.id == savedActiveId } ?: userProfiles.first()
+                AppConfig(
+                    m3uMode = active.m3uMode,
+                    m3uUrl = active.m3uUrl,
+                    m3uUsername = active.m3uUsername,
+                    m3uPassword = active.m3uPassword,
+                    m3uFileUri = active.m3uFileUri,
+                    m3uFileName = active.m3uFileName,
+                    xmltvMode = active.xmltvMode,
+                    xmltvUrl = active.xmltvUrl,
+                    xmltvUsername = active.xmltvUsername,
+                    xmltvPassword = active.xmltvPassword,
+                    xmltvFileUri = active.xmltvFileUri,
+                    xmltvFileName = active.xmltvFileName,
+                    missingEpgBehavior = active.missingEpgBehavior,
+                    lastChannelIndex = active.lastChannelIndex,
+                    hasCompletedInitialSetup = setupCompleted,
+                    appLanguageCode = languageCode,
+                    appThemeId = themeId,
+                    selectedTunerDeviceId = selectedTunerDeviceId,
+                    profiles = userProfiles,
+                    activeProfileId = active.id,
+                )
+            }
+
+            else -> {
+                // Automatic migration from v0.x single-playlist configuration
+                val legacyValid = when (legacyM3uMode) {
+                    M3uSourceMode.DEMO, M3uSourceMode.INTERNAL_TUNER -> false
+                    M3uSourceMode.URL -> legacyM3uUrl.isNotBlank()
+                    M3uSourceMode.FILE -> legacyM3uFileUri.isNotBlank()
+                }
+                val migratedProfiles = if (legacyValid) {
+                    val migratedName = when (legacyM3uMode) {
+                        M3uSourceMode.FILE -> legacyM3uFileName.ifBlank { "Playlist 1" }
+                        else -> "Playlist 1"
+                    }
+                    listOf(
+                        PlaylistProfile(
+                            id = "default-profile",
+                            name = migratedName,
+                            m3uMode = legacyM3uMode,
+                            m3uUrl = legacyM3uUrl,
+                            m3uUsername = legacyM3uUser,
+                            m3uPassword = legacyM3uPass,
+                            m3uFileUri = legacyM3uFileUri,
+                            m3uFileName = legacyM3uFileName,
+                            xmltvMode = legacyXmltvMode,
+                            xmltvUrl = legacyXmltvUrl,
+                            xmltvUsername = legacyXmltvUser,
+                            xmltvPassword = legacyXmltvPass,
+                            xmltvFileUri = legacyXmltvFileUri,
+                            xmltvFileName = legacyXmltvFileName,
+                            missingEpgBehavior = legacyMissingEpg,
+                            lastChannelIndex = legacyLastChannel,
+                        )
+                    )
+                } else {
+                    emptyList()
+                }
+
+                AppConfig(
+                    m3uMode = legacyM3uMode,
+                    m3uUrl = legacyM3uUrl,
+                    m3uUsername = legacyM3uUser,
+                    m3uPassword = legacyM3uPass,
+                    m3uFileUri = legacyM3uFileUri,
+                    m3uFileName = legacyM3uFileName,
+                    xmltvMode = legacyXmltvMode,
+                    xmltvUrl = legacyXmltvUrl,
+                    xmltvUsername = legacyXmltvUser,
+                    xmltvPassword = legacyXmltvPass,
+                    xmltvFileUri = legacyXmltvFileUri,
+                    xmltvFileName = legacyXmltvFileName,
+                    missingEpgBehavior = legacyMissingEpg,
+                    lastChannelIndex = legacyLastChannel,
+                    hasCompletedInitialSetup = setupCompleted,
+                    appLanguageCode = languageCode,
+                    appThemeId = themeId,
+                    selectedTunerDeviceId = selectedTunerDeviceId,
+                    profiles = migratedProfiles,
+                    activeProfileId = migratedProfiles.firstOrNull()?.id.orEmpty(),
+                )
+            }
         }
     }
 
@@ -172,7 +213,8 @@ class ConfigRepository(private val context: Context) {
             prefs[Keys.SETUP_COMPLETED] = config.hasCompletedInitialSetup
             prefs[Keys.APP_LANGUAGE_CODE] = config.appLanguageCode
             prefs[Keys.APP_THEME_ID] = config.appThemeId
-            prefs[Keys.PLAYLIST_PROFILES_JSON] = PlaylistProfile.serializeList(config.profiles)
+            prefs[Keys.SELECTED_TUNER_DEVICE_ID] = config.selectedTunerDeviceId
+            prefs[Keys.PLAYLIST_PROFILES_JSON] = PlaylistProfile.serializeList(config.profiles.filterNot { it.isFixed })
             prefs[Keys.ACTIVE_PROFILE_ID] = config.activeProfileId
         }
     }
@@ -200,6 +242,12 @@ class ConfigRepository(private val context: Context) {
     suspend fun saveThemeId(themeId: String) {
         context.configDataStore.edit { prefs ->
             prefs[Keys.APP_THEME_ID] = themeId
+        }
+    }
+
+    suspend fun saveSelectedTunerDeviceId(deviceId: String) {
+        context.configDataStore.edit { prefs ->
+            prefs[Keys.SELECTED_TUNER_DEVICE_ID] = deviceId
         }
     }
 }

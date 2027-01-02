@@ -32,6 +32,17 @@ data class ServerStatsInfo(
     val contentType: String = "",
     val httpStatusLine: String = "",
     val tlsInfo: String = "",
+    val deviceName: String = "",
+)
+
+data class TunerStatsInfo(
+    val frequency: String = "",
+    val symbolRate: String = "",
+    val fec: String = "",
+    val virtualChannel: String = "",
+    val realChannel: String = "",
+    val standard: String = "",
+    val deviceDisplay: String = "",
 )
 
 data class StreamStats(
@@ -57,6 +68,8 @@ data class StreamStats(
     val metadataEntries: List<MetadataEntryStats> = emptyList(),
     val serverInfo: ServerStatsInfo = ServerStatsInfo(),
     val isAudioOnly: Boolean = false,
+    val isTunerSource: Boolean = false,
+    val tunerStats: TunerStatsInfo? = null,
 )
 
 data class MediaTrackMetadata(

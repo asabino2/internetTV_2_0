@@ -12,4 +12,8 @@ data class Channel(
     val tvgName: String = "",
     val userAgent: String? = null,
     val referrer: String? = null,
-)
+    val tunerParams: TunerChannelParams? = null,
+) {
+    val isTunerChannel: Boolean
+        get() = tunerParams != null
+}

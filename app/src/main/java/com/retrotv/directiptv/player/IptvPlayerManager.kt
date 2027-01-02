@@ -68,9 +68,11 @@ import com.retrotv.directiptv.model.MetadataEntryStats
 import com.retrotv.directiptv.model.StreamStats
 import com.retrotv.directiptv.model.SubtitleTrackOption
 import com.retrotv.directiptv.model.SubtitleTrackStatsInfo
+import com.retrotv.directiptv.model.TunerDeviceInfo
 import com.retrotv.directiptv.teletext.EbuTeletextEngine
 import com.retrotv.directiptv.teletext.TeletextSniffingDataSourceFactory
 import com.retrotv.directiptv.teletext.TeletextUiSnapshot
+import com.retrotv.directiptv.tuner.DvbTunerRepository
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -121,6 +123,12 @@ class IptvPlayerManager(
 ) {
     private var strings: AppStrings = initialStrings
     private var currentChannel: Channel? = null
+    private var activeTunerDevice: TunerDeviceInfo? = null
+    private var tunerVideoWidth: Int = 0
+    private var tunerVideoHeight: Int = 0
+    private var tunerAudioTrackStats: List<AudioTrackStatsInfo> = emptyList()
+    private var tunerSubtitleTrackStats: List<SubtitleTrackStatsInfo> = emptyList()
+    var onTunerTrackSelected: ((isSubtitle: Boolean, tvTrackId: String?) -> Unit)? = null
     private var activeAuthHost: String? = null
     private var activeAuthHeader: String? = null
     private var isAutoReconnecting: Boolean = false
@@ -511,6 +519,39 @@ class IptvPlayerManager(
         synchronized(transferLock) { transferSamples.clear() }
         cancelTuningTimeout()
         cancelReconnect()
+        tunerVideoWidth = 0
+        tunerVideoHeight = 0
+        tunerAudioTrackStats = emptyList()
+        tunerSubtitleTrackStats = emptyList()
+
+        // Hardware DVB/ISDB-T/ATSC channels backed by Android TV Input Framework are tuned via TvView
+        if (channel.isTunerChannel && !channel.tunerParams?.tunerInputId.isNullOrBlank()) {
+            player.stop()
+            player.clearMediaItems()
+            _state.value = _state.value.copy(
+                status = PlaybackStatus.BUFFERING,
+                errorMessage = null,
+                isReconnecting = false,
+                reconnectAttempt = 0,
+                isAudioOnly = false,
+                audioTracks = emptyList(),
+                subtitleTracks = listOf(
+                    SubtitleTrackOption(
+                        groupIndex = -1,
+                        trackIndex = -1,
+                        label = strings.subtitleOffOption,
+                        languageCode = null,
+                        isSelected = true,
+                        isOff = true,
+                    )
+                ),
+                currentAudioLanguageLabel = strings.defaultAudioLabel,
+                subtitlesEnabled = false,
+                mediaMetadata = MediaTrackMetadata(),
+                streamStats = buildTunerChannelStats(channel),
+            )
+            return
+        }
 
         applyChannelHeaders(channel)
 
@@ -537,11 +578,113 @@ class IptvPlayerManager(
         player.playWhenReady = true
     }
 
+    fun setActiveTunerDevice(device: TunerDeviceInfo?) {
+        activeTunerDevice = device
+    }
+
+    fun onTvViewVideoAvailable() {
+        val ch = currentChannel ?: return
+        if (!ch.isTunerChannel) return
+        _state.value = _state.value.copy(
+            status = PlaybackStatus.PLAYING,
+            errorMessage = null,
+            isReconnecting = false,
+            streamStats = buildTunerChannelStats(ch),
+        )
+    }
+
+    fun onTvViewVideoUnavailable(reasonMessage: String?, isBuffering: Boolean) {
+        val ch = currentChannel ?: return
+        if (!ch.isTunerChannel) return
+        _state.value = _state.value.copy(
+            status = if (isBuffering) PlaybackStatus.BUFFERING else PlaybackStatus.ERROR,
+            errorMessage = if (isBuffering) null else (reasonMessage ?: strings.playbackFailedMsg),
+            isReconnecting = false,
+            streamStats = buildTunerChannelStats(ch),
+        )
+    }
+
+    fun onTvViewVideoSizeChanged(width: Int, height: Int) {
+        val ch = currentChannel ?: return
+        if (!ch.isTunerChannel) return
+        tunerVideoWidth = width
+        tunerVideoHeight = height
+        _state.value = _state.value.copy(
+            streamStats = buildTunerChannelStats(ch),
+        )
+    }
+
+    fun onTvViewTracksUpdated(
+        audioOptions: List<AudioTrackOption>,
+        subtitleOptions: List<SubtitleTrackOption>,
+        audioStats: List<AudioTrackStatsInfo>,
+        subtitleStats: List<SubtitleTrackStatsInfo>,
+        activeAudioLabel: String,
+        subtitlesEnabled: Boolean,
+    ) {
+        val ch = currentChannel ?: return
+        if (!ch.isTunerChannel) return
+        tunerAudioTrackStats = audioStats
+        tunerSubtitleTrackStats = subtitleStats
+        _state.value = _state.value.copy(
+            audioTracks = audioOptions,
+            subtitleTracks = subtitleOptions,
+            currentAudioLanguageLabel = activeAudioLabel.ifBlank { strings.defaultAudioLabel },
+            subtitlesEnabled = subtitlesEnabled,
+            streamStats = buildTunerChannelStats(ch),
+        )
+    }
+
+    private fun buildTunerChannelStats(ch: Channel): StreamStats {
+        val std = ch.tunerParams?.standard?.ifBlank { activeTunerDevice?.standard.orEmpty() }.orEmpty()
+        val resolution = if (tunerVideoWidth > 0 && tunerVideoHeight > 0) "${tunerVideoWidth}x${tunerVideoHeight}" else ""
+        val qualityTier = when {
+            tunerVideoHeight >= 2160 -> "HD (4K UHD)"
+            tunerVideoHeight >= 720 -> "HD"
+            tunerVideoHeight >= 480 -> "SD"
+            tunerVideoHeight > 0 -> "LQ"
+            else -> strings.statsUnavailable
+        }
+        val aspectRatio = if (tunerVideoWidth > 0 && tunerVideoHeight > 0) {
+            formatAspectRatio(tunerVideoWidth, tunerVideoHeight, 1f)
+        } else ""
+        val activeAudio = tunerAudioTrackStats.firstOrNull { it.isSelected } ?: tunerAudioTrackStats.firstOrNull()
+        return StreamStats(
+            streamUrl = ch.streamUrl,
+            container = if (std.isNotBlank()) "MPEG-TS ($std)" else "MPEG-TS",
+            videoCodec = if (std.contains("T2", ignoreCase = true) || std.contains("S2", ignoreCase = true)) {
+                "H.264 / H.265 (Broadcast)"
+            } else {
+                "Broadcast DTV"
+            },
+            videoResolution = resolution,
+            videoQualityTier = qualityTier,
+            videoAspectRatio = aspectRatio,
+            videoDynamicRange = if (tunerVideoHeight > 0) "SDR" else "",
+            videoDynamicRangeDetail = if (tunerVideoHeight > 0) "SDR" else strings.statsUnavailable,
+            audioCodec = activeAudio?.codec?.ifBlank { strings.statsUnavailable } ?: strings.statsUnavailable,
+            audioChannels = activeAudio?.channels.orEmpty(),
+            audioTracks = tunerAudioTrackStats,
+            subtitleTracks = tunerSubtitleTrackStats,
+            serverInfo = DvbTunerRepository.buildLocalTvServerStats(activeTunerDevice, ch, strings),
+            isAudioOnly = ch.groupTitle.startsWith("Radio", ignoreCase = true) && tunerVideoHeight == 0,
+            isTunerSource = true,
+            tunerStats = DvbTunerRepository.buildTunerStatsInfo(ch, activeTunerDevice, strings),
+        )
+    }
+
     fun refreshCurrentTracks() {
+        val ch = currentChannel
+        if (ch != null && ch.isTunerChannel) return
         refreshTracks(player.currentTracks)
     }
 
     fun refreshStatsSnapshot() {
+        val ch = currentChannel
+        if (ch != null && ch.isTunerChannel) {
+            _state.value = _state.value.copy(streamStats = buildTunerChannelStats(ch))
+            return
+        }
         val tracks = player.currentTracks
         val stats = buildStreamStats(tracks)
         val audioOnly = detectAudioOnly(tracks)
@@ -552,6 +695,20 @@ class IptvPlayerManager(
     }
 
     fun selectAudioTrack(option: AudioTrackOption) {
+        val ch = currentChannel
+        if (ch != null && ch.isTunerChannel && option.tvTrackId != null) {
+            onTunerTrackSelected?.invoke(false, option.tvTrackId)
+            val updated = _state.value.audioTracks.map { it.copy(isSelected = it.tvTrackId == option.tvTrackId) }
+            tunerAudioTrackStats = tunerAudioTrackStats.mapIndexed { idx, stat ->
+                stat.copy(isSelected = updated.getOrNull(idx)?.isSelected == true)
+            }
+            _state.value = _state.value.copy(
+                audioTracks = updated,
+                currentAudioLanguageLabel = option.label,
+                streamStats = buildTunerChannelStats(ch),
+            )
+            return
+        }
         val groups = player.currentTracks.groups
         val group = groups.getOrNull(option.groupIndex) ?: return
         if (group.type != C.TRACK_TYPE_AUDIO) return
@@ -567,6 +724,22 @@ class IptvPlayerManager(
     }
 
     fun selectSubtitleTrack(option: SubtitleTrackOption) {
+        val ch = currentChannel
+        if (ch != null && ch.isTunerChannel) {
+            onTunerTrackSelected?.invoke(true, if (option.isOff) null else option.tvTrackId)
+            val updated = _state.value.subtitleTracks.map {
+                it.copy(isSelected = if (option.isOff) it.isOff else it.tvTrackId == option.tvTrackId)
+            }
+            tunerSubtitleTrackStats = tunerSubtitleTrackStats.map { stat ->
+                stat.copy(isSelected = !option.isOff && stat.name == option.label)
+            }
+            _state.value = _state.value.copy(
+                subtitleTracks = updated,
+                subtitlesEnabled = !option.isOff,
+                streamStats = buildTunerChannelStats(ch),
+            )
+            return
+        }
         val builder = player.trackSelectionParameters
             .buildUpon()
             .clearOverridesOfType(C.TRACK_TYPE_TEXT)
@@ -1143,8 +1316,16 @@ class IptvPlayerManager(
             audioTracks = audioTrackStats,
             subtitleTracks = subtitleTrackStats,
             metadataEntries = metadataEntryList,
-            serverInfo = serverInspector.buildSnapshot(strings),
+            serverInfo = if (ch?.isTunerChannel == true) {
+                DvbTunerRepository.buildLocalTvServerStats(activeTunerDevice, ch, strings)
+            } else {
+                serverInspector.buildSnapshot(strings)
+            },
             isAudioOnly = isAudioOnly,
+            isTunerSource = ch?.isTunerChannel == true,
+            tunerStats = ch?.takeIf { it.isTunerChannel }?.let {
+                DvbTunerRepository.buildTunerStatsInfo(it, activeTunerDevice, strings)
+            },
         )
     }
 

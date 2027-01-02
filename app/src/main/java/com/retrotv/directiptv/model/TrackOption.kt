@@ -6,6 +6,7 @@ data class AudioTrackOption(
     val label: String,
     val languageCode: String?,
     val isSelected: Boolean,
+    val tvTrackId: String? = null,
 )
 
 data class SubtitleTrackOption(
@@ -15,4 +16,5 @@ data class SubtitleTrackOption(
     val languageCode: String?,
     val isSelected: Boolean,
     val isOff: Boolean = false,
+    val tvTrackId: String? = null,
 )

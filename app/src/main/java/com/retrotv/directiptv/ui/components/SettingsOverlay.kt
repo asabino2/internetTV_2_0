@@ -53,6 +53,8 @@ import com.retrotv.directiptv.i18n.LocalAppStrings
 import com.retrotv.directiptv.model.AppConfig
 import com.retrotv.directiptv.model.M3uSourceMode
 import com.retrotv.directiptv.model.MissingEpgBehavior
+import com.retrotv.directiptv.model.PlaylistProfile
+import com.retrotv.directiptv.model.TunerDeviceInfo
 import com.retrotv.directiptv.model.XmltvSourceMode
 import com.retrotv.directiptv.ui.theme.AppTheme
 import com.retrotv.directiptv.ui.theme.LocalAppTheme
@@ -90,6 +92,7 @@ fun SettingsOverlay(
     config: AppConfig,
     activeLanguage: AppLanguage,
     activeTheme: AppTheme,
+    availableTunerDevices: List<TunerDeviceInfo>,
     isActiveLayer: Boolean,
     isLoading: Boolean,
     statusMessage: String?,
@@ -117,12 +120,24 @@ fun SettingsOverlay(
 
     val controlsEnabled = isActiveLayer && !isLoading
     val activeProfile = config.activeProfile
-    val activeName = activeProfile?.name?.takeIf { it.isNotBlank() } ?: strings.playlistNoneSelected
+    val selectedTunerDevice = availableTunerDevices.firstOrNull { it.id == config.selectedTunerDeviceId }
+        ?: availableTunerDevices.firstOrNull()
+    val totalPlaylistCount = config.profiles.size + 1 + if (availableTunerDevices.isNotEmpty()) 1 else 0
+    val activeName = when (config.activeProfileId) {
+        PlaylistProfile.FIXED_DEMO_PROFILE_ID -> strings.modeDemo
+        PlaylistProfile.FIXED_TUNER_PROFILE_ID -> strings.internalTunerName
+        else -> activeProfile?.name?.takeIf { it.isNotBlank() } ?: when (config.m3uMode) {
+            M3uSourceMode.DEMO -> strings.modeDemo
+            M3uSourceMode.INTERNAL_TUNER -> strings.internalTunerName
+            else -> strings.playlistNoneSelected
+        }
+    }
 
     val m3uModeLabel = when (config.m3uMode) {
         M3uSourceMode.URL -> strings.modeUrl
         M3uSourceMode.FILE -> strings.modeLocalFile
         M3uSourceMode.DEMO -> strings.modeDemo
+        M3uSourceMode.INTERNAL_TUNER -> strings.internalTunerName
     }
     val m3uDetailValue = when (config.m3uMode) {
         M3uSourceMode.URL -> buildString {
@@ -133,6 +148,8 @@ fun SettingsOverlay(
         }
         M3uSourceMode.FILE -> config.m3uFileName.ifBlank { config.m3uFileUri.ifBlank { strings.noFileSelected } }
         M3uSourceMode.DEMO -> strings.demoModeDescription
+        M3uSourceMode.INTERNAL_TUNER -> selectedTunerDevice?.let { "${it.displayNameWithModel} • ${it.standard}" }
+            ?: strings.internalTunerNoDevicesFound
     }
 
     val missingEpgLabel = if (config.missingEpgBehavior == MissingEpgBehavior.CHANNEL_NAME) {
@@ -140,20 +157,29 @@ fun SettingsOverlay(
     } else {
         strings.missingEpgDummyOption
     }
-    val xmltvModeLabel = when (config.xmltvMode) {
-        XmltvSourceMode.DUMMY -> "${strings.modeDummyXmltv}  •  $missingEpgLabel"
-        XmltvSourceMode.URL -> "${strings.modeXmltvUrl}  •  $missingEpgLabel"
-        XmltvSourceMode.FILE -> "${strings.modeXmltvFile}  •  $missingEpgLabel"
-    }
-    val xmltvDetailValue = when (config.xmltvMode) {
-        XmltvSourceMode.DUMMY -> strings.dummyXmltvDescription
-        XmltvSourceMode.URL -> buildString {
-            append(config.xmltvUrl.ifBlank { "—" })
-            if (config.xmltvUsername.isNotBlank() || config.xmltvPassword.isNotBlank()) {
-                append("  [Auth: ${config.xmltvUsername.ifBlank { "***" }}]")
-            }
+    val xmltvModeLabel = if (config.m3uMode == M3uSourceMode.INTERNAL_TUNER) {
+        strings.internalTunerEpgTag
+    } else {
+        when (config.xmltvMode) {
+            XmltvSourceMode.DUMMY -> "${strings.modeDummyXmltv}  •  $missingEpgLabel"
+            XmltvSourceMode.URL -> "${strings.modeXmltvUrl}  •  $missingEpgLabel"
+            XmltvSourceMode.FILE -> "${strings.modeXmltvFile}  •  $missingEpgLabel"
         }
-        XmltvSourceMode.FILE -> config.xmltvFileName.ifBlank { config.xmltvFileUri.ifBlank { strings.noXmltvFileSelected } }
+    }
+    val xmltvDetailValue = if (config.m3uMode == M3uSourceMode.INTERNAL_TUNER) {
+        selectedTunerDevice?.let { "${it.displayNameWithModel} (${strings.internalTunerEpgTag})" }
+            ?: strings.internalTunerEpgTag
+    } else {
+        when (config.xmltvMode) {
+            XmltvSourceMode.DUMMY -> strings.dummyXmltvDescription
+            XmltvSourceMode.URL -> buildString {
+                append(config.xmltvUrl.ifBlank { "—" })
+                if (config.xmltvUsername.isNotBlank() || config.xmltvPassword.isNotBlank()) {
+                    append("  [Auth: ${config.xmltvUsername.ifBlank { "***" }}]")
+                }
+            }
+            XmltvSourceMode.FILE -> config.xmltvFileName.ifBlank { config.xmltvFileUri.ifBlank { strings.noXmltvFileSelected } }
+        }
     }
 
     when (activeTheme) {
@@ -161,6 +187,7 @@ fun SettingsOverlay(
             SkyUkSettingsOverlay(
                 config = config,
                 activeName = activeName,
+                totalPlaylistCount = totalPlaylistCount,
                 m3uModeLabel = m3uModeLabel,
                 m3uDetailValue = m3uDetailValue,
                 xmltvModeLabel = xmltvModeLabel,
@@ -188,6 +215,7 @@ fun SettingsOverlay(
             SkyLaSettingsOverlay(
                 config = config,
                 activeName = activeName,
+                totalPlaylistCount = totalPlaylistCount,
                 m3uModeLabel = m3uModeLabel,
                 m3uDetailValue = m3uDetailValue,
                 xmltvModeLabel = xmltvModeLabel,
@@ -283,7 +311,7 @@ fun SettingsOverlay(
                         .padding(horizontal = 10.dp, vertical = 4.dp),
                 ) {
                     Text(
-                        text = "INTERNET TV NEO  •  v1.5.1",
+                        text = "INTERNET TV NEO  •  v1.6.0",
                         color = RetroColors.FocusGoldBright,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.ExtraBold,
@@ -328,7 +356,7 @@ fun SettingsOverlay(
                     }
                     Spacer(modifier = Modifier.width(12.dp))
                     RetroActionButton(
-                        label = "${strings.managePlaylistsBtn} (${config.profiles.size})",
+                        label = "${strings.managePlaylistsBtn} ($totalPlaylistCount)",
                         highlighted = true,
                         enabled = controlsEnabled,
                         onClick = onOpenPlaylistManager,
@@ -510,6 +538,7 @@ private fun ReadOnlyInfoRow(
 private fun SkyUkSettingsOverlay(
     config: AppConfig,
     activeName: String,
+    totalPlaylistCount: Int,
     m3uModeLabel: String,
     m3uDetailValue: String,
     xmltvModeLabel: String,
@@ -568,7 +597,7 @@ private fun SkyUkSettingsOverlay(
                         .padding(horizontal = 12.dp, vertical = 5.dp),
                 ) {
                     Text(
-                        text = "INTERNET TV NEO  •  v1.5.1",
+                        text = "INTERNET TV NEO  •  v1.6.0",
                         color = SkyUkColors.FocusYellowTop,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.ExtraBold,
@@ -594,7 +623,7 @@ private fun SkyUkSettingsOverlay(
                 ) {
                     SkySettingsMenuRow(
                         number = "1",
-                        title = "${strings.managePlaylistsBtn} (${config.profiles.size})",
+                        title = "${strings.managePlaylistsBtn} ($totalPlaylistCount)",
                         detail = "${strings.playlistActiveLabel}: $activeName",
                         enabled = controlsEnabled,
                         onClick = onOpenPlaylistManager,
@@ -859,6 +888,7 @@ private fun SkySettingsMenuRow(
 private fun SkyLaSettingsOverlay(
     config: AppConfig,
     activeName: String,
+    totalPlaylistCount: Int,
     m3uModeLabel: String,
     m3uDetailValue: String,
     xmltvModeLabel: String,
@@ -934,7 +964,7 @@ private fun SkyLaSettingsOverlay(
                     Spacer(modifier = Modifier.height(4.dp))
 
                     SkyLaSettingsMenuRow(
-                        label = "${strings.managePlaylistsBtn} (${config.profiles.size})",
+                        label = "${strings.managePlaylistsBtn} ($totalPlaylistCount)",
                         enabled = controlsEnabled,
                         onClick = onOpenPlaylistManager,
                         modifier = Modifier.focusRequester(primaryFocusRequester),
@@ -1008,7 +1038,7 @@ private fun SkyLaSettingsOverlay(
                             }
                             Column {
                                 Text(
-                                    text = "INTERNET TV NEO  •  v1.5.1",
+                                    text = "INTERNET TV NEO  •  v1.6.0",
                                     color = SkyLaColors.AmberGoldBright,
                                     fontSize = 15.sp,
                                     fontWeight = FontWeight.ExtraBold,
