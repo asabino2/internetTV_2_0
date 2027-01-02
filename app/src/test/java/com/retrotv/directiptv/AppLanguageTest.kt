@@ -11,11 +11,11 @@ import java.util.Locale
 class AppLanguageTest {
 
     @Test
-    fun supportsAllTwelveRequestedLanguages() {
-        assertEquals(12, AppLanguage.entries.size)
+    fun supportsAllThirteenRequestedLanguages() {
+        assertEquals(13, AppLanguage.entries.size)
         val codes = AppLanguage.entries.map { it.code }.toSet()
         assertEquals(
-            setOf("pt", "en", "es", "fr", "it", "pl", "tr", "zh", "ru", "uk", "ja", "ar"),
+            setOf("pt", "en", "es", "fr", "it", "pl", "tr", "zh", "ru", "uk", "ja", "ar", "de"),
             codes,
         )
         AppLanguage.entries.forEach { lang ->
@@ -28,6 +28,7 @@ class AppLanguageTest {
         }
         assertTrue(AppLanguage.ARABIC.isRtl)
         assertFalse(AppLanguage.JAPANESE.isRtl)
+        assertFalse(AppLanguage.GERMAN.isRtl)
         assertFalse(AppLanguage.ENGLISH.isRtl)
     }
 
@@ -39,10 +40,11 @@ class AppLanguageTest {
         assertEquals(AppLanguage.CHINESE, AppLanguage.resolve("", Locale.SIMPLIFIED_CHINESE))
         assertEquals(AppLanguage.JAPANESE, AppLanguage.resolve("", Locale.JAPANESE))
         assertEquals(AppLanguage.ARABIC, AppLanguage.resolve("", Locale("ar", "SA")))
+        assertEquals(AppLanguage.GERMAN, AppLanguage.resolve("", Locale.GERMAN))
 
         // Unsupported locales must fall back to English
-        assertEquals(AppLanguage.ENGLISH, AppLanguage.resolve("", Locale.GERMAN))
         assertEquals(AppLanguage.ENGLISH, AppLanguage.resolve("", Locale.KOREAN))
+        assertEquals(AppLanguage.ENGLISH, AppLanguage.resolve("", Locale("nl", "NL")))
     }
 
     @Test
@@ -51,5 +53,6 @@ class AppLanguageTest {
         assertEquals(AppLanguage.RUSSIAN, AppLanguage.resolve("ru", Locale.US))
         assertEquals(AppLanguage.JAPANESE, AppLanguage.resolve("ja", Locale.US))
         assertEquals(AppLanguage.ARABIC, AppLanguage.resolve("ar", Locale.US))
+        assertEquals(AppLanguage.GERMAN, AppLanguage.resolve("de", Locale.US))
     }
 }

@@ -32,7 +32,7 @@ Built with **Kotlin**, **Jetpack Compose**, and **AndroidX Media3 (ExoPlayer)**,
   - **Themes (`DIRECTV 90s`, `SKY UK 2000s`, `SKY Latin America 2003 (OpenTV)`)**: switch the complete visual theme of menus, OSD overlays, channel banner, dialogs, and Electronic Program Guide on the fly.
   - **Reload List**: immediately re-fetches/re-reads the active M3U and XMLTV sources to refresh channels and program guide data.
   - **App Language Selector**: switch the entire interface language on the fly.
-- **Full Multi-Language Interface (12 Languages)**
+- **Full Multi-Language Interface (13 Languages)**
   - Automatically defaults to the device's language when supported, falling back to **English** for any other system locale (with automatic RTL layout for Arabic).
   - Supported languages:
     - **Portuguese** (`Português`)
@@ -40,6 +40,7 @@ Built with **Kotlin**, **Jetpack Compose**, and **AndroidX Media3 (ExoPlayer)**,
     - **Spanish** (`Español`)
     - **French** (`Français`)
     - **Italian** (`Italiano`)
+    - **German** (`Deutsch`)
     - **Polish** (`Polski`)
     - **Turkish** (`Türkçe`)
     - **Chinese** (`中文`)
@@ -92,8 +93,8 @@ app/src/main/java/com/retrotv/directiptv/
 │   ├── M3uParser.kt                 # M3U/M3U8 parser + built-in demo playlist
 │   └── XmltvParser.kt               # Streaming SAX XMLTV parser with GZIP auto-detection
 ├── i18n/
-│   ├── AppLanguage.kt               # 12 supported languages, RTL detection & device locale resolution
-│   └── AppStrings.kt                # Complete localized string tables for all 12 languages
+│   ├── AppLanguage.kt               # 13 supported languages, RTL detection & device locale resolution
+│   └── AppStrings.kt                # Complete localized string tables for all 13 languages
 ├── model/                           # Channel, Program, EpgData, TrackOption, SourceConfig
 ├── player/
 │   └── IptvPlayerManager.kt         # Media3 ExoPlayer wrapper & audio/subtitle track control
@@ -162,8 +163,8 @@ adb install -r app/build/outputs/apk/release/app-release.apk
     - **Zapping / Channel Banner OSD**: floating top-right amber-gold channel number & name overlay paired with a deep cobalt-navy bottom OSD bar featuring the signature vertical `▲ / ◯ / ▼` amber-gold navigation column, ice-blue channel title, bold white program name, `◄ HH:mm - HH:mm ►` time strip, white circular rating badge, boxed live clock, `Sinopsis ⊕` golden circle badge, expandable synopsis panel above the banner, and compact white-bordered OpenTV action buttons.
     - **OpenTV Menus & Receiver Settings**: swirling sapphire-to-midnight blue wave backdrop, centered top dock of 6 rounded-square white-outlined icons, split two-panel menu layout with dark-navy white-framed golden focus bar (`◯` ring + `▼` indicator), framed right preview/status card, bottom `⊕` / `?` golden circular hints, and bottom-right brand watermark.
     - **EPG (`Guía de Programación`) & System Alerts**: deep cobalt-navy OpenTV EPG grid with white-framed golden focus highlight, clean centered deep-blue system message box for Tuning / No Signal alerts, plus themed Playlist Manager/Editor, Stream Statistics, Selector Popups, Radio Visualizer, Music Metadata overlay, and Teletext toolbar/keypad.
-- **Japanese & Arabic Language Support (12 Languages Total)**:
-  - Added full **Japanese** (`日本語`, `ja`) and **Arabic** (`العربية`, `ar`) translations across the entire interface (all menus, OSD, EPG, dialogs, Teletext, and Stream Statistics), with automatic device-locale detection and native **RTL (Right-to-Left)** layout direction support when Arabic is active.
+- **Japanese, Arabic & German Language Support (13 Languages Total)**:
+  - Added full **Japanese** (`日本語`, `ja`), **Arabic** (`العربية`, `ar`), and **German** (`Deutsch`, `de`) translations across the entire interface (all menus, OSD, EPG, dialogs, Teletext, and Stream Statistics), with automatic device-locale detection and native **RTL (Right-to-Left)** layout direction support when Arabic is active.
 
 ### v1.5.0
 - **Multi-Theme System (`Themes` Option in Receiver Settings)**:

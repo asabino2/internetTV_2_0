@@ -30,8 +30,8 @@ class AppThemeTest {
     }
 
     @Test
-    fun allTwelveLanguagesProvideThemeAndSkyStrings() {
-        assertEquals(12, AppLanguage.entries.size)
+    fun allThirteenLanguagesProvideThemeAndSkyStrings() {
+        assertEquals(13, AppLanguage.entries.size)
         AppLanguage.entries.forEach { lang ->
             val s = AppStringsProvider.forLanguage(lang)
             assertTrue("themeBtnPrefix blank for ${lang.code}", s.themeBtnPrefix.isNotBlank())

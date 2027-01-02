@@ -12,6 +12,7 @@ enum class AppLanguage(
     SPANISH("es", "Español", Locale("es", "ES")),
     FRENCH("fr", "Français", Locale.FRANCE),
     ITALIAN("it", "Italiano", Locale.ITALY),
+    GERMAN("de", "Deutsch", Locale.GERMANY),
     POLISH("pl", "Polski", Locale("pl", "PL")),
     TURKISH("tr", "Türkçe", Locale("tr", "TR")),
     CHINESE("zh", "中文", Locale.SIMPLIFIED_CHINESE),
