@@ -1,6 +1,7 @@
 package com.retrotv.directiptv.ui.components
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -23,6 +24,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -34,7 +36,12 @@ import com.retrotv.directiptv.model.M3uSourceMode
 import com.retrotv.directiptv.model.MissingEpgBehavior
 import com.retrotv.directiptv.model.PlaylistProfile
 import com.retrotv.directiptv.model.XmltvSourceMode
+import com.retrotv.directiptv.ui.theme.AppTheme
+import com.retrotv.directiptv.ui.theme.LocalAppTheme
 import com.retrotv.directiptv.ui.theme.RetroColors
+import com.retrotv.directiptv.ui.theme.SkyRoyalRowBrush
+import com.retrotv.directiptv.ui.theme.SkyUkColors
+import com.retrotv.directiptv.ui.theme.SkyWhiteStripBrush
 import com.retrotv.directiptv.ui.theme.directvRaisedBevel
 import com.retrotv.directiptv.ui.theme.directvSunkenBevel
 import kotlinx.coroutines.delay
@@ -57,6 +64,7 @@ fun PlaylistManagerDialog(
     modifier: Modifier = Modifier,
 ) {
     val strings = LocalAppStrings.current
+    val isSky = LocalAppTheme.current == AppTheme.SKY_UK_2000S
     val initialFocus = remember { FocusRequester() }
     val controlsEnabled = isActiveLayer && !isLoading
 
@@ -71,31 +79,67 @@ fun PlaylistManagerDialog(
     Column(
         modifier = modifier
             .widthIn(min = 660.dp, max = 880.dp)
-            .background(RetroColors.PanelGrey)
-            .directvRaisedBevel(thickness = 3.dp)
-            .padding(4.dp),
+            .then(
+                if (isSky) {
+                    Modifier
+                        .border(2.dp, Color.White)
+                        .background(
+                            Brush.verticalGradient(
+                                colors = listOf(SkyUkColors.BackdropMid, SkyUkColors.BackdropGlow)
+                            )
+                        )
+                } else {
+                    Modifier
+                        .background(RetroColors.PanelGrey)
+                        .directvRaisedBevel(thickness = 3.dp)
+                        .padding(4.dp)
+                }
+            ),
     ) {
-        // Navy Title Bar
+        // Title Bar
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(RetroColors.DirectvNavy)
+                .then(
+                    if (isSky) {
+                        Modifier.background(
+                            Brush.horizontalGradient(
+                                colors = listOf(
+                                    SkyUkColors.HeaderBlueLeft,
+                                    SkyUkColors.HeaderBlueMid,
+                                    SkyUkColors.HeaderBlueRight,
+                                )
+                            )
+                        )
+                    } else {
+                        Modifier.background(RetroColors.DirectvNavy)
+                    }
+                )
                 .padding(horizontal = 16.dp, vertical = 10.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                text = "${strings.playlistManagerTitle} (${profiles.size})",
-                color = RetroColors.TextWhite,
+                text = if (isSky) "${strings.playlistManagerTitle.uppercase()} (${profiles.size})"
+                else "${strings.playlistManagerTitle} (${profiles.size})",
+                color = if (isSky) SkyUkColors.TextWhite else RetroColors.TextWhite,
                 fontSize = 19.sp,
                 fontWeight = FontWeight.ExtraBold,
             )
             Text(
                 text = strings.backCloseShort,
-                color = RetroColors.FocusGoldBright,
+                color = if (isSky) SkyUkColors.FocusYellowTop else RetroColors.FocusGoldBright,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier.clickable(enabled = controlsEnabled) { onDismiss() },
+            )
+        }
+        if (isSky) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(2.dp)
+                    .background(Color.White),
             )
         }
 
@@ -106,9 +150,9 @@ fun PlaylistManagerDialog(
         ) {
             Text(
                 text = strings.playlistManagerSubtitle,
-                color = RetroColors.TextDark,
+                color = if (isSky) SkyUkColors.TextNavy else RetroColors.TextDark,
                 fontSize = 14.sp,
-                fontWeight = FontWeight.SemiBold,
+                fontWeight = if (isSky) FontWeight.Bold else FontWeight.SemiBold,
             )
 
             Spacer(modifier = Modifier.height(10.dp))
@@ -118,8 +162,17 @@ fun PlaylistManagerDialog(
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = 120.dp, max = 360.dp)
-                    .background(Color(0xFF6B737E))
-                    .directvSunkenBevel(thickness = 2.dp)
+                    .then(
+                        if (isSky) {
+                            Modifier
+                                .border(1.5.dp, Color.White)
+                                .background(SkyUkColors.RoyalBlueDark)
+                        } else {
+                            Modifier
+                                .background(Color(0xFF6B737E))
+                                .directvSunkenBevel(thickness = 2.dp)
+                        }
+                    )
                     .verticalScroll(rememberScrollState())
                     .padding(8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -214,11 +267,21 @@ private fun PlaylistProfileRow(
         XmltvSourceMode.FILE -> "XMLTV: ${profile.xmltvFileName.ifBlank { profile.xmltvFileUri.ifBlank { "—" } }}"
     }
 
+    val isSky = LocalAppTheme.current == AppTheme.SKY_UK_2000S
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .background(if (isActive) Color(0xFFC5D5E8) else Color(0xFFB3BBC6))
-            .directvRaisedBevel(thickness = 1.5.dp)
+            .then(
+                if (isSky) {
+                    Modifier
+                        .background(if (isActive) SkyWhiteStripBrush else SkyRoyalRowBrush)
+                        .border(1.5.dp, if (isActive) SkyUkColors.FocusYellowMid else Color.White)
+                } else {
+                    Modifier
+                        .background(if (isActive) Color(0xFFC5D5E8) else Color(0xFFB3BBC6))
+                        .directvRaisedBevel(thickness = 1.5.dp)
+                }
+            )
             .padding(horizontal = 10.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -230,7 +293,11 @@ private fun PlaylistProfileRow(
             ) {
                 Text(
                     text = displayTitle,
-                    color = RetroColors.TextBlack,
+                    color = if (isSky) {
+                        if (isActive) SkyUkColors.BannerHeaderText else SkyUkColors.TextWhite
+                    } else {
+                        RetroColors.TextBlack
+                    },
                     fontSize = 16.sp,
                     fontWeight = FontWeight.ExtraBold,
                     maxLines = 1,
@@ -239,12 +306,12 @@ private fun PlaylistProfileRow(
                 if (isActive) {
                     Box(
                         modifier = Modifier
-                            .background(RetroColors.DirectvNavy)
+                            .background(if (isSky) SkyUkColors.RoyalBlue else RetroColors.DirectvNavy)
                             .padding(horizontal = 7.dp, vertical = 2.dp),
                     ) {
                         Text(
                             text = strings.activeBadge,
-                            color = RetroColors.FocusGoldBright,
+                            color = if (isSky) SkyUkColors.FocusYellowTop else RetroColors.FocusGoldBright,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.ExtraBold,
                         )
@@ -254,7 +321,11 @@ private fun PlaylistProfileRow(
             Spacer(modifier = Modifier.height(2.dp))
             Text(
                 text = m3uSummary,
-                color = RetroColors.DirectvNavyDark,
+                color = if (isSky) {
+                    if (isActive) SkyUkColors.FocusTextDark else SkyUkColors.TextIceBlue
+                } else {
+                    RetroColors.DirectvNavyDark
+                },
                 fontSize = 12.sp,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
@@ -262,7 +333,11 @@ private fun PlaylistProfileRow(
             )
             Text(
                 text = xmltvSummary,
-                color = RetroColors.TextDark,
+                color = if (isSky) {
+                    if (isActive) SkyUkColors.BannerTimeText else Color(0xCCBCE2FF)
+                } else {
+                    RetroColors.TextDark
+                },
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Medium,
                 maxLines = 1,
@@ -317,6 +392,7 @@ fun PlaylistEditorDialog(
     modifier: Modifier = Modifier,
 ) {
     val strings = LocalAppStrings.current
+    val isSky = LocalAppTheme.current == AppTheme.SKY_UK_2000S
     val initialFocus = remember { FocusRequester() }
 
     LaunchedEffect(Unit) {
@@ -327,31 +403,66 @@ fun PlaylistEditorDialog(
     Column(
         modifier = modifier
             .widthIn(min = 680.dp, max = 900.dp)
-            .background(RetroColors.PanelGrey)
-            .directvRaisedBevel(thickness = 3.dp)
-            .padding(4.dp),
+            .then(
+                if (isSky) {
+                    Modifier
+                        .border(2.dp, Color.White)
+                        .background(
+                            Brush.verticalGradient(
+                                colors = listOf(SkyUkColors.BackdropMid, SkyUkColors.BackdropGlow)
+                            )
+                        )
+                } else {
+                    Modifier
+                        .background(RetroColors.PanelGrey)
+                        .directvRaisedBevel(thickness = 3.dp)
+                        .padding(4.dp)
+                }
+            ),
     ) {
-        // Navy Title Bar
+        // Title Bar
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(RetroColors.DirectvNavy)
+                .then(
+                    if (isSky) {
+                        Modifier.background(
+                            Brush.horizontalGradient(
+                                colors = listOf(
+                                    SkyUkColors.HeaderBlueLeft,
+                                    SkyUkColors.HeaderBlueMid,
+                                    SkyUkColors.HeaderBlueRight,
+                                )
+                            )
+                        )
+                    } else {
+                        Modifier.background(RetroColors.DirectvNavy)
+                    }
+                )
                 .padding(horizontal = 16.dp, vertical = 10.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
                 text = if (isCreatingNew) strings.playlistEditorCreateTitle else strings.playlistEditorEditTitle,
-                color = RetroColors.TextWhite,
+                color = if (isSky) SkyUkColors.TextWhite else RetroColors.TextWhite,
                 fontSize = 19.sp,
                 fontWeight = FontWeight.ExtraBold,
             )
             Text(
                 text = strings.backCloseShort,
-                color = RetroColors.FocusGoldBright,
+                color = if (isSky) SkyUkColors.FocusYellowTop else RetroColors.FocusGoldBright,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier.clickable { onCancel() },
+            )
+        }
+        if (isSky) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(2.dp)
+                    .background(Color.White),
             )
         }
 
@@ -668,8 +779,15 @@ fun PlaylistEditorDialog(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(RetroColors.PanelGreyDark)
-                .directvRaisedBevel(thickness = 1.5.dp)
+                .then(
+                    if (isSky) {
+                        Modifier.background(SkyUkColors.HeaderBlueLeft)
+                    } else {
+                        Modifier
+                            .background(RetroColors.PanelGreyDark)
+                            .directvRaisedBevel(thickness = 1.5.dp)
+                    }
+                )
                 .padding(horizontal = 12.dp, vertical = 10.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,

@@ -33,7 +33,17 @@ import com.retrotv.directiptv.i18n.LocalAppStrings
 import com.retrotv.directiptv.model.Channel
 import com.retrotv.directiptv.model.EpgData
 import com.retrotv.directiptv.model.Program
+import com.retrotv.directiptv.ui.theme.AppTheme
+import com.retrotv.directiptv.ui.theme.LocalAppTheme
 import com.retrotv.directiptv.ui.theme.RetroColors
+import com.retrotv.directiptv.ui.theme.SkyColorKeyDot
+import com.retrotv.directiptv.ui.theme.SkyRoyalRowBrush
+import com.retrotv.directiptv.ui.theme.SkySelectBadge
+import com.retrotv.directiptv.ui.theme.SkyUkBackdrop
+import com.retrotv.directiptv.ui.theme.SkyUkColors
+import com.retrotv.directiptv.ui.theme.SkyUkFooterBar
+import com.retrotv.directiptv.ui.theme.SkyUkHeaderBar
+import com.retrotv.directiptv.ui.theme.SkyYellowHighlightBrush
 import com.retrotv.directiptv.ui.theme.directvRaisedBevel
 import com.retrotv.directiptv.ui.theme.directvSunkenBevel
 
@@ -55,8 +65,32 @@ fun DirectvEpgOverlay(
     activeChannelIndex: Int,
     onTuneChannel: (Int) -> Unit,
     onCellClick: (channelIdx: Int, programStartMs: Long) -> Unit,
+    onPageUp: () -> Unit = {},
+    onPageDown: () -> Unit = {},
+    onPlus24Hours: () -> Unit = {},
+    onMinus24Hours: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
+    if (LocalAppTheme.current == AppTheme.SKY_UK_2000S) {
+        SkyUkEpgOverlay(
+            channels = channels,
+            epgData = epgData,
+            nowMs = nowMs,
+            windowStartMs = windowStartMs,
+            focusedChannelIndex = focusedChannelIndex,
+            focusedTimeCursorMs = focusedTimeCursorMs,
+            activeChannelIndex = activeChannelIndex,
+            onTuneChannel = onTuneChannel,
+            onCellClick = onCellClick,
+            onPageUp = onPageUp,
+            onPageDown = onPageDown,
+            onPlus24Hours = onPlus24Hours,
+            onMinus24Hours = onMinus24Hours,
+            modifier = modifier,
+        )
+        return
+    }
+
     val strings = LocalAppStrings.current
     val locale = strings.language.locale
     val windowEndMs = windowStartMs + EPG_WINDOW_DURATION_MS
@@ -502,4 +536,432 @@ fun findProgramAtCursor(programs: List<Program>, cursorMs: Long): Program? {
     if (programs.isEmpty()) return null
     return programs.firstOrNull { it.isAiringAt(cursorMs) }
         ?: programs.minByOrNull { kotlin.math.abs(it.startTimeMs - cursorMs) }
+}
+
+/**
+ * Authentic early-2000s Sky Digital (SKY UK) "TV GUIDE LISTINGS" Electronic Program Guide (Image 3).
+ */
+@Composable
+private fun SkyUkEpgOverlay(
+    channels: List<Channel>,
+    epgData: EpgData,
+    nowMs: Long,
+    windowStartMs: Long,
+    focusedChannelIndex: Int,
+    focusedTimeCursorMs: Long,
+    activeChannelIndex: Int,
+    onTuneChannel: (Int) -> Unit,
+    onCellClick: (channelIdx: Int, programStartMs: Long) -> Unit,
+    onPageUp: () -> Unit,
+    onPageDown: () -> Unit,
+    onPlus24Hours: () -> Unit,
+    onMinus24Hours: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val strings = LocalAppStrings.current
+    val locale = strings.language.locale
+    val windowEndMs = windowStartMs + EPG_WINDOW_DURATION_MS
+    val safeChannelIdx = focusedChannelIndex.coerceIn(0, (channels.size - 1).coerceAtLeast(0))
+    val focusedChannel = channels.getOrNull(safeChannelIdx)
+    val focusedProgram = focusedChannel?.let { ch ->
+        findProgramAtCursor(epgData.getProgramsForChannel(ch), focusedTimeCursorMs)
+    }
+
+    val listState = rememberLazyListState()
+    LaunchedEffect(safeChannelIdx) {
+        if (channels.isNotEmpty()) {
+            val target = (safeChannelIdx - 3).coerceAtLeast(0)
+            listState.animateScrollToItem(target)
+        }
+    }
+
+    SkyUkBackdrop(modifier = modifier) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            // 1. TOP SKY GUIDE HEADER BAR (matching Image 3)
+            SkyUkHeaderBar(
+                brandSubLabel = "guide",
+                height = 96.dp,
+            ) {
+                Column(modifier = Modifier.weight(0.50f)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Text(
+                            text = TimeFormatters.formatSkyDateTime(nowMs, locale),
+                            color = SkyUkColors.TextIceBlue,
+                            fontSize = 17.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                        )
+                        if (epgData.isDummy) {
+                            Box(
+                                modifier = Modifier
+                                    .background(SkyUkColors.RoyalBlueDark)
+                                    .border(1.dp, SkyUkColors.DividerLightBlue)
+                                    .padding(horizontal = 6.dp, vertical = 1.dp),
+                            ) {
+                                Text(
+                                    text = "DUMMY",
+                                    color = SkyUkColors.FocusYellowTop,
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                )
+                            }
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = strings.epgTitle.uppercase(),
+                        color = SkyUkColors.TextWhite,
+                        fontSize = 24.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        letterSpacing = 0.8.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+
+                Spacer(modifier = Modifier.width(12.dp))
+
+                // Focused program quick preview neatly embedded on the right of the blue header
+                Column(
+                    modifier = Modifier.weight(0.50f),
+                    horizontalAlignment = Alignment.End,
+                ) {
+                    val progTitle = focusedProgram?.title ?: focusedChannel?.name ?: ""
+                    val progTime = focusedProgram?.let {
+                        TimeFormatters.formatTimeRange(it.startTimeMs, it.endTimeMs, strings)
+                    } ?: strings.epgScheduleUnavailable
+                    Text(
+                        text = "$progTitle  ($progTime)",
+                        color = SkyUkColors.FocusYellowTop,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = focusedProgram?.description?.takeIf { it.isNotBlank() } ?: strings.epgSelectPrompt,
+                        color = SkyUkColors.TextWhite,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+
+            // 2. TIME AXIS ROW ON SKY-BLUE CANVAS (Today   1.30pm   2.00pm   2.30pm)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 36.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .width(226.dp)
+                        .padding(end = 10.dp),
+                    contentAlignment = Alignment.CenterEnd,
+                ) {
+                    Text(
+                        text = TimeFormatters.formatSkyEpgDay(windowStartMs, nowMs, strings),
+                        color = SkyUkColors.TextNavy,
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        maxLines = 1,
+                    )
+                }
+
+                Spacer(modifier = Modifier.width(8.dp))
+
+                Row(modifier = Modifier.weight(1f)) {
+                    for (slot in 0 until EPG_VISIBLE_SLOTS) {
+                        val slotMs = windowStartMs + slot * EPG_SLOT_DURATION_MS
+                        Box(
+                            modifier = Modifier.weight(1f),
+                            contentAlignment = Alignment.CenterStart,
+                        ) {
+                            Text(
+                                text = TimeFormatters.formatSkyTime(slotMs, locale),
+                                color = SkyUkColors.TextNavy,
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                maxLines = 1,
+                            )
+                        }
+                    }
+                }
+            }
+
+            // 3. ROYAL BLUE CHANNEL × TIMELINE ROWS (matching Image 3)
+            LazyColumn(
+                state = listState,
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .padding(horizontal = 36.dp),
+                verticalArrangement = Arrangement.spacedBy(3.dp),
+            ) {
+                itemsIndexed(channels, key = { index, ch -> "${ch.id}_$index" }) { index, channel ->
+                    val isRowFocused = index == safeChannelIdx
+                    val isCurrentlyTuned = index == activeChannelIndex
+                    val rowPrograms = epgData.getProgramsInRange(channel, windowStartMs, windowEndMs)
+
+                    SkyUkEpgChannelRow(
+                        channel = channel,
+                        programs = rowPrograms,
+                        windowStartMs = windowStartMs,
+                        windowEndMs = windowEndMs,
+                        nowMs = nowMs,
+                        isRowFocused = isRowFocused,
+                        isCurrentlyTuned = isCurrentlyTuned,
+                        focusedProgram = if (isRowFocused) focusedProgram else null,
+                        noGuideText = strings.epgNoGuideInfo,
+                        onChannelClick = { onTuneChannel(index) },
+                        onProgramClick = { prog ->
+                            if (isRowFocused && prog == focusedProgram) {
+                                onTuneChannel(index)
+                            } else {
+                                onCellClick(index, prog.startTimeMs.coerceAtLeast(windowStartMs))
+                            }
+                        },
+                    )
+                }
+            }
+
+            // 4. CLASSIC SKY 4-COLOR LEGEND STRIP (Red / Green / Yellow / Blue)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 42.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                SkyLegendActionItem(
+                    color = SkyUkColors.KeyRed,
+                    label = strings.skyEpgPageUp,
+                    onClick = onPageUp,
+                )
+                SkyLegendActionItem(
+                    color = SkyUkColors.KeyGreen,
+                    label = strings.skyEpgPageDown,
+                    onClick = onPageDown,
+                )
+                SkyLegendActionItem(
+                    color = SkyUkColors.KeyYellow,
+                    label = strings.skyEpgPlus24h,
+                    onClick = onPlus24Hours,
+                )
+                SkyLegendActionItem(
+                    color = SkyUkColors.KeyBlue,
+                    label = strings.skyEpgMinus24h,
+                    onClick = onMinus24Hours,
+                )
+            }
+
+            // 5. BOTTOM SKY DIGITAL BLUE FOOTER WITH YELLOW [SELECT] BADGE (Image 3)
+            SkyUkFooterBar(height = 48.dp) {
+                Row(
+                    modifier = Modifier.weight(1f),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Text(
+                        text = strings.skyEpgChoosePrompt,
+                        color = SkyUkColors.TextWhite,
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    SkySelectBadge(label = strings.skyEpgSelectKey)
+                }
+                Text(
+                    text = strings.epgLegendClose,
+                    color = SkyUkColors.FocusYellowTop,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SkyLegendActionItem(
+    color: Color,
+    label: String,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .clickable { onClick() }
+            .padding(horizontal = 6.dp, vertical = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(7.dp),
+    ) {
+        SkyColorKeyDot(color = color, size = 13.dp)
+        Text(
+            text = label,
+            color = SkyUkColors.TextNavy,
+            fontSize = 15.sp,
+            fontWeight = FontWeight.ExtraBold,
+        )
+    }
+}
+
+@Composable
+private fun SkyUkEpgChannelRow(
+    channel: Channel,
+    programs: List<Program>,
+    windowStartMs: Long,
+    windowEndMs: Long,
+    nowMs: Long,
+    isRowFocused: Boolean,
+    isCurrentlyTuned: Boolean,
+    focusedProgram: Program?,
+    noGuideText: String,
+    onChannelClick: () -> Unit,
+    onProgramClick: (Program) -> Unit,
+) {
+    val windowSpan = (windowEndMs - windowStartMs).toFloat()
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(38.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        // Left Channel Stub: "101 BBC ONE" in Royal Blue (or Sky Yellow when focused)
+        Row(
+            modifier = Modifier
+                .width(226.dp)
+                .fillMaxHeight()
+                .background(if (isRowFocused) SkyYellowHighlightBrush else SkyRoyalRowBrush)
+                .border(
+                    width = if (isRowFocused) 1.5.dp else 1.dp,
+                    color = if (isRowFocused) Color.White else SkyUkColors.RoyalBlueEdge,
+                )
+                .clickable { onChannelClick() }
+                .padding(horizontal = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(
+                text = channel.number.toString(),
+                color = when {
+                    isRowFocused -> SkyUkColors.FocusTextDark
+                    isCurrentlyTuned -> SkyUkColors.FocusYellowTop
+                    else -> SkyUkColors.TextWhite
+                },
+                fontSize = 16.sp,
+                fontWeight = FontWeight.ExtraBold,
+                modifier = Modifier.width(42.dp),
+                maxLines = 1,
+            )
+            Text(
+                text = channel.name,
+                color = if (isRowFocused) SkyUkColors.FocusTextDark else SkyUkColors.TextWhite,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+        }
+
+        Spacer(modifier = Modifier.width(8.dp))
+
+        // Right Timeline Programs
+        BoxWithConstraints(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxHeight()
+                .background(SkyUkColors.RoyalBlueDark),
+        ) {
+            val totalWidthDp = maxWidth
+
+            if (programs.isEmpty()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(if (isRowFocused) SkyYellowHighlightBrush else SkyRoyalRowBrush)
+                        .border(1.dp, if (isRowFocused) Color.White else SkyUkColors.RoyalBlueEdge)
+                        .clickable { onChannelClick() }
+                        .padding(horizontal = 10.dp),
+                    contentAlignment = Alignment.CenterStart,
+                ) {
+                    Text(
+                        text = "...$noGuideText",
+                        color = if (isRowFocused) SkyUkColors.FocusTextDark else SkyUkColors.TextIceBlue,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            } else {
+                programs.forEach { program ->
+                    val clippedStart = program.startTimeMs.coerceIn(windowStartMs, windowEndMs)
+                    val clippedEnd = program.endTimeMs.coerceIn(windowStartMs, windowEndMs)
+                    if (clippedEnd <= clippedStart) return@forEach
+
+                    val startFraction = (clippedStart - windowStartMs) / windowSpan
+                    val widthFraction = (clippedEnd - clippedStart) / windowSpan
+                    val cellWidth = (totalWidthDp * widthFraction).coerceAtLeast(24.dp)
+
+                    val isCellFocused = isRowFocused && focusedProgram == program
+                    val startedBefore = program.startTimeMs < windowStartMs
+                    val endsAfter = program.endTimeMs > windowEndMs
+
+                    Box(
+                        modifier = Modifier
+                            .offset(x = totalWidthDp * startFraction)
+                            .width(cellWidth)
+                            .fillMaxHeight()
+                            .padding(end = 2.dp)
+                            .background(if (isCellFocused) SkyYellowHighlightBrush else SkyRoyalRowBrush)
+                            .border(
+                                width = if (isCellFocused) 1.5.dp else 1.dp,
+                                color = if (isCellFocused) Color.White else SkyUkColors.DividerLightBlue,
+                            )
+                            .clickable { onProgramClick(program) }
+                            .padding(horizontal = 8.dp),
+                        contentAlignment = Alignment.CenterStart,
+                    ) {
+                        val isTiny = cellWidth < 44.dp
+                        val labelText = when {
+                            isTiny -> "i"
+                            else -> buildString {
+                                if (startedBefore) append("◂ ")
+                                append(program.title)
+                                if (endsAfter) append(" ▸")
+                            }
+                        }
+                        Text(
+                            text = labelText,
+                            color = if (isCellFocused) SkyUkColors.FocusTextDark else SkyUkColors.TextWhite,
+                            fontSize = 15.sp,
+                            fontWeight = if (isCellFocused || isTiny) FontWeight.ExtraBold else FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
+
+            // Live current-time thin vertical indicator
+            if (nowMs in windowStartMs..windowEndMs) {
+                val nowFraction = (nowMs - windowStartMs) / windowSpan
+                Box(
+                    modifier = Modifier
+                        .offset(x = totalWidthDp * nowFraction)
+                        .width(2.dp)
+                        .fillMaxHeight()
+                        .background(SkyUkColors.FocusYellowTop),
+                )
+            }
+        }
+    }
 }

@@ -192,6 +192,20 @@ data class AppStrings(
     val missingEpgChannelNameOption: String,
     val missingEpgDummyHint: String,
     val missingEpgChannelNameHint: String,
+    // v1.5.0 Themes (DIRECTV 90s & SKY UK 2000s)
+    val themeBtnPrefix: String,
+    val themeActiveLabel: String,
+    val themeDialogTitle: String,
+    val themeDialogSubtitle: String,
+    val skyBannerNowLabel: String,
+    val skyBannerNextUnavailable: String,
+    val skyEpgTodayLabel: String,
+    val skyEpgPageUp: String,
+    val skyEpgPageDown: String,
+    val skyEpgPlus24h: String,
+    val skyEpgMinus24h: String,
+    val skyEpgChoosePrompt: String,
+    val skyEpgSelectKey: String,
 ) {
     fun formatChannelSubtitle(channelNumber: Int?, channelName: String): String =
         "$channelPrefix ${channelNumber ?: ""} — $channelName"
@@ -403,6 +417,19 @@ object AppStringsProvider {
         missingEpgChannelNameOption = "Nome completo do canal",
         missingEpgDummyHint = "Exibe título e descrição fictícios gerados automaticamente (Dummy XMLTV).",
         missingEpgChannelNameHint = "Exibe o nome completo do canal como título e descrição do programa.",
+        themeBtnPrefix = "Temas",
+        themeActiveLabel = "Tema Ativo",
+        themeDialogTitle = "TEMAS",
+        themeDialogSubtitle = "Escolha o tema visual para os menus, OSD e Guia de Programação:",
+        skyBannerNowLabel = "AGORA",
+        skyBannerNextUnavailable = "Programação seguinte indisponível",
+        skyEpgTodayLabel = "Hoje",
+        skyEpgPageUp = "Pág. Ant.",
+        skyEpgPageDown = "Próx. Pág.",
+        skyEpgPlus24h = "+24 Horas",
+        skyEpgMinus24h = "-24 Horas",
+        skyEpgChoosePrompt = "Escolha o programa e pressione",
+        skyEpgSelectKey = "SELECT",
     )
 
     private fun english() = AppStrings(
@@ -582,6 +609,19 @@ object AppStringsProvider {
         missingEpgChannelNameOption = "Full channel name",
         missingEpgDummyHint = "Displays automatically generated Dummy XMLTV titles and descriptions.",
         missingEpgChannelNameHint = "Displays the full channel name as the program title and description.",
+        themeBtnPrefix = "Themes",
+        themeActiveLabel = "Active Theme",
+        themeDialogTitle = "THEMES",
+        themeDialogSubtitle = "Choose the visual theme for menus, OSD, and Program Guide:",
+        skyBannerNowLabel = "NOW",
+        skyBannerNextUnavailable = "Next schedule unavailable",
+        skyEpgTodayLabel = "Today",
+        skyEpgPageUp = "Page Up",
+        skyEpgPageDown = "Page Down",
+        skyEpgPlus24h = "+24 Hours",
+        skyEpgMinus24h = "-24 Hours",
+        skyEpgChoosePrompt = "Choose title and press",
+        skyEpgSelectKey = "SELECT",
     )
 
     private fun spanish() = AppStrings(
@@ -761,6 +801,19 @@ object AppStringsProvider {
         missingEpgChannelNameOption = "Nombre completo del canal",
         missingEpgDummyHint = "Muestra títulos y descripciones generados automáticamente (Dummy XMLTV).",
         missingEpgChannelNameHint = "Muestra el nombre completo del canal como título y descripción del programa.",
+        themeBtnPrefix = "Temas",
+        themeActiveLabel = "Tema Activo",
+        themeDialogTitle = "TEMAS",
+        themeDialogSubtitle = "Elige el tema visual para los menús, OSD y Guía de Programación:",
+        skyBannerNowLabel = "AHORA",
+        skyBannerNextUnavailable = "Siguiente programa no disponible",
+        skyEpgTodayLabel = "Hoy",
+        skyEpgPageUp = "Pág. Ant.",
+        skyEpgPageDown = "Pág. Sig.",
+        skyEpgPlus24h = "+24 Horas",
+        skyEpgMinus24h = "-24 Horas",
+        skyEpgChoosePrompt = "Elige un programa y pulsa",
+        skyEpgSelectKey = "SELECT",
     )
 
     private fun french() = AppStrings(
@@ -940,6 +993,19 @@ object AppStringsProvider {
         missingEpgChannelNameOption = "Nom complet de la chaîne",
         missingEpgDummyHint = "Affiche un titre et une description générés automatiquement (Dummy XMLTV).",
         missingEpgChannelNameHint = "Affiche le nom complet de la chaîne comme titre et description du programme.",
+        themeBtnPrefix = "Thèmes",
+        themeActiveLabel = "Thème Actif",
+        themeDialogTitle = "THÈMES",
+        themeDialogSubtitle = "Choisissez le thème visuel des menus, de l'OSD et du Guide TV :",
+        skyBannerNowLabel = "DIRECT",
+        skyBannerNextUnavailable = "Programme suivant indisponible",
+        skyEpgTodayLabel = "Auj.",
+        skyEpgPageUp = "Page Préc.",
+        skyEpgPageDown = "Page Suiv.",
+        skyEpgPlus24h = "+24 Heures",
+        skyEpgMinus24h = "-24 Heures",
+        skyEpgChoosePrompt = "Choisissez un programme et appuyez sur",
+        skyEpgSelectKey = "SELECT",
     )
 
     private fun italian() = AppStrings(
@@ -1119,6 +1185,19 @@ object AppStringsProvider {
         missingEpgChannelNameOption = "Nome completo del canale",
         missingEpgDummyHint = "Mostra titolo e descrizione generati automaticamente (Dummy XMLTV).",
         missingEpgChannelNameHint = "Mostra il nome completo del canale come titolo e descrizione del programma.",
+        themeBtnPrefix = "Temi",
+        themeActiveLabel = "Tema Attivo",
+        themeDialogTitle = "TEMI",
+        themeDialogSubtitle = "Scegli il tema visivo per menu, OSD e Guida TV:",
+        skyBannerNowLabel = "ORA",
+        skyBannerNextUnavailable = "Programma successivo non disponibile",
+        skyEpgTodayLabel = "Oggi",
+        skyEpgPageUp = "Pag. Prec.",
+        skyEpgPageDown = "Pag. Succ.",
+        skyEpgPlus24h = "+24 Ore",
+        skyEpgMinus24h = "-24 Ore",
+        skyEpgChoosePrompt = "Scegli il programma e premi",
+        skyEpgSelectKey = "SELECT",
     )
 
     private fun polish() = AppStrings(
@@ -1298,6 +1377,19 @@ object AppStringsProvider {
         missingEpgChannelNameOption = "Pełna nazwa kanału",
         missingEpgDummyHint = "Wyświetla automatycznie wygenerowany tytuł i opis (Dummy XMLTV).",
         missingEpgChannelNameHint = "Wyświetla pełną nazwę kanału jako tytuł i opis programu.",
+        themeBtnPrefix = "Motywy",
+        themeActiveLabel = "Aktywny Motyw",
+        themeDialogTitle = "MOTYWY",
+        themeDialogSubtitle = "Wybierz motyw wizualny dla menu, OSD i Przewodnika EPG:",
+        skyBannerNowLabel = "TERAZ",
+        skyBannerNextUnavailable = "Brak kolejnego programu",
+        skyEpgTodayLabel = "Dzisiaj",
+        skyEpgPageUp = "Poprz. str.",
+        skyEpgPageDown = "Nast. str.",
+        skyEpgPlus24h = "+24 Godz.",
+        skyEpgMinus24h = "-24 Godz.",
+        skyEpgChoosePrompt = "Wybierz program i naciśnij",
+        skyEpgSelectKey = "SELECT",
     )
 
     private fun turkish() = AppStrings(
@@ -1477,6 +1569,19 @@ object AppStringsProvider {
         missingEpgChannelNameOption = "Kanalın tam adı",
         missingEpgDummyHint = "Otomatik oluşturulan Dummy XMLTV başlık ve açıklamasını gösterir.",
         missingEpgChannelNameHint = "Program başlığı ve açıklaması olarak kanalın tam adını gösterir.",
+        themeBtnPrefix = "Temalar",
+        themeActiveLabel = "Aktif Tema",
+        themeDialogTitle = "TEMALAR",
+        themeDialogSubtitle = "Menüler, OSD ve Program Rehberi için görsel temayı seçin:",
+        skyBannerNowLabel = "ŞİMDİ",
+        skyBannerNextUnavailable = "Sonraki program bilgisi yok",
+        skyEpgTodayLabel = "Bugün",
+        skyEpgPageUp = "Önceki Syf.",
+        skyEpgPageDown = "Sonraki Syf.",
+        skyEpgPlus24h = "+24 Saat",
+        skyEpgMinus24h = "-24 Saat",
+        skyEpgChoosePrompt = "Programı seçin ve basın",
+        skyEpgSelectKey = "SELECT",
     )
 
     private fun chinese() = AppStrings(
@@ -1656,6 +1761,19 @@ object AppStringsProvider {
         missingEpgChannelNameOption = "频道完整名称",
         missingEpgDummyHint = "自动生成模拟节目指南 (Dummy XMLTV) 的标题与简介。",
         missingEpgChannelNameHint = "直接使用频道完整名称作为节目标题与简介。",
+        themeBtnPrefix = "主题",
+        themeActiveLabel = "当前主题",
+        themeDialogTitle = "主题设置",
+        themeDialogSubtitle = "选择菜单、OSD 和节目指南的界面主题：",
+        skyBannerNowLabel = "当前",
+        skyBannerNextUnavailable = "暂无下一档节目信息",
+        skyEpgTodayLabel = "今天",
+        skyEpgPageUp = "上一页",
+        skyEpgPageDown = "下一页",
+        skyEpgPlus24h = "+24 小时",
+        skyEpgMinus24h = "-24 小时",
+        skyEpgChoosePrompt = "选择节目并按",
+        skyEpgSelectKey = "SELECT",
     )
 
     private fun russian() = AppStrings(
@@ -1835,6 +1953,19 @@ object AppStringsProvider {
         missingEpgChannelNameOption = "Полное название канала",
         missingEpgDummyHint = "Показывает автоматически сгенерированные название и описание (Dummy XMLTV).",
         missingEpgChannelNameHint = "Показывает полное название канала в качестве названия и описания программы.",
+        themeBtnPrefix = "Темы",
+        themeActiveLabel = "Активная Тема",
+        themeDialogTitle = "ТЕМЫ",
+        themeDialogSubtitle = "Выберите визуальную тему для меню, OSD и телегида:",
+        skyBannerNowLabel = "СЕЙЧАС",
+        skyBannerNextUnavailable = "Следующая передача недоступна",
+        skyEpgTodayLabel = "Сегодня",
+        skyEpgPageUp = "Стр. вверх",
+        skyEpgPageDown = "Стр. вниз",
+        skyEpgPlus24h = "+24 часа",
+        skyEpgMinus24h = "-24 часа",
+        skyEpgChoosePrompt = "Выберите передачу и нажмите",
+        skyEpgSelectKey = "SELECT",
     )
 
     private fun ukrainian() = AppStrings(
@@ -2014,5 +2145,18 @@ object AppStringsProvider {
         missingEpgChannelNameOption = "Повна назва каналу",
         missingEpgDummyHint = "Показує автоматично згенеровані назву та опис (Dummy XMLTV).",
         missingEpgChannelNameHint = "Показує повну назву каналу як назву та опис програми.",
+        themeBtnPrefix = "Теми",
+        themeActiveLabel = "Активна Тема",
+        themeDialogTitle = "ТЕМИ",
+        themeDialogSubtitle = "Оберіть візуальну тему для меню, OSD та телегіда:",
+        skyBannerNowLabel = "ЗАРАЗ",
+        skyBannerNextUnavailable = "Наступна програма недоступна",
+        skyEpgTodayLabel = "Сьогодні",
+        skyEpgPageUp = "Стор. вгору",
+        skyEpgPageDown = "Стор. вниз",
+        skyEpgPlus24h = "+24 години",
+        skyEpgMinus24h = "-24 години",
+        skyEpgChoosePrompt = "Оберіть програму та натисніть",
+        skyEpgSelectKey = "SELECT",
     )
 }

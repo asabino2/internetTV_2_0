@@ -39,6 +39,20 @@ data class EpgData(
             ?: programs.firstOrNull()
     }
 
+    fun getNextProgram(channel: Channel, nowMs: Long): Program? {
+        val programs = getProgramsForChannel(channel)
+        if (programs.isEmpty()) return null
+        val current = getCurrentProgram(channel, nowMs)
+        if (current != null) {
+            val idx = programs.indexOf(current)
+            if (idx >= 0 && idx + 1 < programs.size) {
+                return programs[idx + 1]
+            }
+            return programs.firstOrNull { it.startTimeMs >= current.endTimeMs }
+        }
+        return programs.firstOrNull { it.startTimeMs > nowMs }
+    }
+
     fun getProgramsInRange(channel: Channel, startMs: Long, endMs: Long): List<Program> {
         return getProgramsForChannel(channel).filter { it.overlaps(startMs, endMs) }
     }

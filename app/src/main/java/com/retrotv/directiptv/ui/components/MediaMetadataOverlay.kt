@@ -1,6 +1,7 @@
 package com.retrotv.directiptv.ui.components
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -12,13 +13,19 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.retrotv.directiptv.i18n.LocalAppStrings
 import com.retrotv.directiptv.model.MediaTrackMetadata
+import com.retrotv.directiptv.ui.theme.AppTheme
+import com.retrotv.directiptv.ui.theme.LocalAppTheme
 import com.retrotv.directiptv.ui.theme.RetroColors
+import com.retrotv.directiptv.ui.theme.SkyRoyalBannerBrush
+import com.retrotv.directiptv.ui.theme.SkyUkColors
+import com.retrotv.directiptv.ui.theme.SkyWhiteStripBrush
 import com.retrotv.directiptv.ui.theme.directvRaisedBevel
 
 /**
@@ -32,6 +39,60 @@ fun MediaMetadataOverlay(
 ) {
     if (!metadata.hasDisplayableInfo()) return
     val strings = LocalAppStrings.current
+    val isSky = LocalAppTheme.current == AppTheme.SKY_UK_2000S
+
+    if (isSky) {
+        Column(
+            modifier = modifier
+                .padding(start = 36.dp, top = 26.dp, bottom = 28.dp)
+                .widthIn(min = 320.dp, max = 560.dp)
+                .border(1.5.dp, Color.White)
+                .background(SkyRoyalBannerBrush),
+        ) {
+            Row(
+                modifier = Modifier
+                    .background(SkyWhiteStripBrush)
+                    .padding(horizontal = 12.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = "♪  ${strings.metadataNowPlayingHeader}",
+                    color = SkyUkColors.BannerHeaderText,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    letterSpacing = 0.6.sp,
+                )
+            }
+            Column(
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+            ) {
+                if (!metadata.title.isNullOrBlank()) {
+                    SkyMetadataLineRow(
+                        label = strings.metadataSongLabel,
+                        value = metadata.title,
+                        emphasize = true,
+                    )
+                }
+                if (!metadata.artist.isNullOrBlank()) {
+                    if (!metadata.title.isNullOrBlank()) Spacer(modifier = Modifier.height(3.dp))
+                    SkyMetadataLineRow(
+                        label = strings.metadataArtistLabel,
+                        value = metadata.artist,
+                    )
+                }
+                if (!metadata.album.isNullOrBlank()) {
+                    if (!metadata.title.isNullOrBlank() || !metadata.artist.isNullOrBlank()) {
+                        Spacer(modifier = Modifier.height(3.dp))
+                    }
+                    SkyMetadataLineRow(
+                        label = strings.metadataAlbumLabel,
+                        value = metadata.album,
+                    )
+                }
+            }
+        }
+        return
+    }
 
     Column(
         modifier = modifier
@@ -84,6 +145,31 @@ fun MediaMetadataOverlay(
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun SkyMetadataLineRow(
+    label: String,
+    value: String,
+    emphasize: Boolean = false,
+) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            text = "$label:",
+            color = SkyUkColors.FocusYellowTop,
+            fontSize = 14.sp,
+            fontWeight = FontWeight.ExtraBold,
+        )
+        Spacer(modifier = Modifier.width(6.dp))
+        Text(
+            text = value,
+            color = if (emphasize) SkyUkColors.TextWhite else SkyUkColors.TextIceBlue,
+            fontSize = if (emphasize) 16.sp else 14.sp,
+            fontWeight = if (emphasize) FontWeight.ExtraBold else FontWeight.SemiBold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 

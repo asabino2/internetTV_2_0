@@ -253,6 +253,8 @@ data class AppConfig(
     val hasCompletedInitialSetup: Boolean = false,
     /** Empty string means auto-detect from device locale (falling back to English). */
     val appLanguageCode: String = "",
+    /** Selected UI theme identifier (defaults to DIRECTV 90s when blank/unknown). */
+    val appThemeId: String = "",
     /** All saved M3U/XMLTV playlist profiles (only [activeProfileId] is used at a time). */
     val profiles: List<PlaylistProfile> = emptyList(),
     val activeProfileId: String = "",

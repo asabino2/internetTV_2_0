@@ -27,6 +27,7 @@ import com.retrotv.directiptv.ui.components.EPG_SLOT_DURATION_MS
 import com.retrotv.directiptv.ui.components.EPG_WINDOW_DURATION_MS
 import com.retrotv.directiptv.ui.components.TeletextToolbarAction
 import com.retrotv.directiptv.ui.components.findProgramAtCursor
+import com.retrotv.directiptv.ui.theme.AppTheme
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -51,10 +52,12 @@ enum class OverlayMode {
     PLAYLIST_MANAGER,
     PLAYLIST_EDITOR,
     LANGUAGE_DIALOG,
+    THEME_DIALOG,
 }
 
 data class MainUiState(
     val appLanguage: AppLanguage = AppLanguage.fromDeviceLocale(),
+    val appTheme: AppTheme = AppTheme.DIRECTV_90S,
     val strings: AppStrings = AppStringsProvider.forLanguage(AppLanguage.fromDeviceLocale()),
     val channels: List<Channel> = emptyList(),
     val currentChannelIndex: Int = 0,
@@ -147,16 +150,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
         }
 
-        // Restore persisted config (including saved language) on launch
+        // Restore persisted config (including saved language & theme) on launch
         viewModelScope.launch {
             val saved = configRepository.readConfig()
             val resolvedLang = AppLanguage.resolve(saved.appLanguageCode)
+            val resolvedTheme = AppTheme.fromId(saved.appThemeId)
             val resolvedStrings = AppStringsProvider.forLanguage(resolvedLang)
             playerManager.updateStrings(resolvedStrings)
 
             _uiState.update {
                 it.copy(
                     appLanguage = resolvedLang,
+                    appTheme = resolvedTheme,
                     strings = resolvedStrings,
                     config = saved,
                     draftConfig = saved,
@@ -476,6 +481,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             } else {
                 AppConfig(
                     appLanguageCode = state.config.appLanguageCode,
+                    appThemeId = state.config.appThemeId,
                     hasCompletedInitialSetup = false,
                     profiles = emptyList(),
                     activeProfileId = "",
@@ -538,6 +544,59 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun closeLanguageDialog() {
         _uiState.update { it.copy(overlayMode = OverlayMode.SETTINGS) }
+    }
+
+    fun openThemeDialog() {
+        val currentIdx = AppTheme.entries.indexOf(_uiState.value.appTheme).coerceAtLeast(0)
+        _uiState.update {
+            it.copy(
+                overlayMode = OverlayMode.THEME_DIALOG,
+                focusedDialogIndex = currentIdx,
+            )
+        }
+    }
+
+    fun selectThemeAt(index: Int) {
+        val chosen = AppTheme.entries.getOrNull(index) ?: return
+        _uiState.update { state ->
+            val updatedConfig = state.config.copy(appThemeId = chosen.id)
+            val updatedDraft = state.draftConfig.copy(appThemeId = chosen.id)
+            state.copy(
+                appTheme = chosen,
+                config = updatedConfig,
+                draftConfig = updatedDraft,
+                overlayMode = OverlayMode.SETTINGS,
+                errorMessage = null,
+            )
+        }
+
+        viewModelScope.launch {
+            configRepository.saveThemeId(chosen.id)
+        }
+    }
+
+    fun closeThemeDialog() {
+        _uiState.update { it.copy(overlayMode = OverlayMode.SETTINGS) }
+    }
+
+    fun epgPageStep(deltaRows: Int) {
+        val state = _uiState.value
+        val channels = state.channels
+        if (channels.isEmpty()) return
+        val nextCh = (state.epgFocusedChannelIndex + deltaRows).coerceIn(0, channels.lastIndex)
+        _uiState.update { it.copy(epgFocusedChannelIndex = nextCh) }
+    }
+
+    fun epgShiftHours(hours: Int) {
+        val deltaMs = hours * 60L * 60L * 1000L
+        _uiState.update { state ->
+            val nextCursor = state.epgFocusedTimeCursorMs + deltaMs
+            val nextWindow = alignTimeToHalfHour(state.epgWindowStartMs + deltaMs)
+            state.copy(
+                epgFocusedTimeCursorMs = nextCursor,
+                epgWindowStartMs = nextWindow,
+            )
+        }
     }
 
     fun dismissSettings() {
@@ -951,6 +1010,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             OverlayMode.STATS_DIALOG -> handleKeyInStatsDialog(keyCode)
             OverlayMode.TELETEXT -> handleKeyInTeletext(keyCode)
             OverlayMode.LANGUAGE_DIALOG -> handleKeyInLanguageDialog(keyCode)
+            OverlayMode.THEME_DIALOG -> handleKeyInThemeDialog(keyCode)
             OverlayMode.EPG -> handleKeyInEpg(keyCode)
             OverlayMode.SETTINGS,
             OverlayMode.PLAYLIST_MANAGER,
@@ -1290,6 +1350,32 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    private fun handleKeyInThemeDialog(keyCode: Int): Boolean {
+        val state = _uiState.value
+        val count = AppTheme.entries.size
+        return when (keyCode) {
+            KeyEvent.KEYCODE_DPAD_UP -> {
+                val next = (state.focusedDialogIndex - 1 + count) % count
+                _uiState.update { it.copy(focusedDialogIndex = next) }
+                true
+            }
+            KeyEvent.KEYCODE_DPAD_DOWN -> {
+                val next = (state.focusedDialogIndex + 1) % count
+                _uiState.update { it.copy(focusedDialogIndex = next) }
+                true
+            }
+            KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER -> {
+                selectThemeAt(state.focusedDialogIndex)
+                true
+            }
+            KeyEvent.KEYCODE_BACK -> {
+                closeThemeDialog()
+                true
+            }
+            else -> true
+        }
+    }
+
     private fun handleKeyInEpg(keyCode: Int): Boolean {
         val state = _uiState.value
         val channels = state.channels
@@ -1318,6 +1404,22 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
             KeyEvent.KEYCODE_DPAD_LEFT -> {
                 moveEpgHorizontal(forward = false)
+                true
+            }
+            KeyEvent.KEYCODE_PAGE_UP, KeyEvent.KEYCODE_PROG_RED -> {
+                epgPageStep(-8)
+                true
+            }
+            KeyEvent.KEYCODE_PAGE_DOWN, KeyEvent.KEYCODE_PROG_GREEN -> {
+                epgPageStep(8)
+                true
+            }
+            KeyEvent.KEYCODE_PROG_YELLOW -> {
+                epgShiftHours(24)
+                true
+            }
+            KeyEvent.KEYCODE_PROG_BLUE -> {
+                epgShiftHours(-24)
                 true
             }
             KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER -> {

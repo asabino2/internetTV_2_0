@@ -4,7 +4,7 @@
 
 # Internet TV Neo
 
-**Internet TV Neo** is a retro-styled IPTV player for **Android TV** inspired by the original **InternetTV** application created in the late 1990s and the iconic late-1990s DIRECTV satellite receiver On-Screen Display (OSD).
+**Internet TV Neo** is a retro-styled IPTV player for **Android TV** inspired by the original **InternetTV** (https://github.com/asabino2/internetTV) application created in the late 1990s and the iconic late-1990s DIRECTV satellite receiver On-Screen Display (OSD).
 
 Built with **Kotlin**, **Jetpack Compose**, and **AndroidX Media3 (ExoPlayer)**, it brings the unmistakable 3D-beveled CRT set-top box aesthetic—translucent channel banner, expanded synopsis panel, classic navy/gold EPG grid, and D-pad-first remote navigation—to modern Android TV devices.
 
@@ -29,6 +29,7 @@ Built with **Kotlin**, **Jetpack Compose**, and **AndroidX Media3 (ExoPlayer)**,
   - Full-screen beveled steel-grey & cobalt-blue grid with 30-minute time slots, top program preview header, golden-yellow focus highlight, live current-time marker line, and instant tuning on `OK`.
 - **Receiver Settings**
   - Configure M3U and XMLTV sources (URL, local file, Demo, or Dummy XMLTV).
+  - **Themes (`DIRECTV 90s` & `SKY UK 2000s`)**: switch the complete visual theme of menus, OSD overlays, channel banner, dialogs, and Electronic Program Guide on the fly.
   - **Reload List**: immediately re-fetches/re-reads the active M3U and XMLTV sources to refresh channels and program guide data.
   - **App Language Selector**: switch the entire interface language on the fly.
 - **Full Multi-Language Interface (10 Languages)**
@@ -97,7 +98,10 @@ app/src/main/java/com/retrotv/directiptv/
 └── ui/
     ├── MainViewModel.kt             # App state machine, remote key handling, reload & EPG logic
     ├── MainScreen.kt                # Fullscreen PlayerView + OSD overlay orchestration
-    ├── theme/RetroColors.kt         # Late-1990s DIRECTV palette & 3D bevel modifiers
+    ├── theme/
+    │   ├── AppTheme.kt              # Selectable interface themes (DIRECTV 90s & SKY UK 2000s)
+    │   ├── RetroColors.kt           # Late-1990s DIRECTV palette & 3D bevel modifiers
+    │   └── SkyUkTheme.kt            # Early-2000s Sky Digital UK palette, cloud backdrop & orbital header/footer bars
     └── components/
         ├── ChannelBannerOverlay.kt  # Compact banner & expanded program info overlay
         ├── DirectvEpgOverlay.kt     # 90s DIRECTV-style EPG grid
@@ -148,6 +152,16 @@ adb install -r app/build/outputs/apk/release/app-release.apk
 ---
 
 ## Changelog
+
+### v1.5.0
+- **Multi-Theme System (`Themes` Option in Receiver Settings)**:
+  - Added a new **Themes** (`Temas`) option in Receiver Settings with live theme switching and persistent storage, starting with two retro satellite receiver themes:
+    - **DIRECTV 90s** (default): the classic late-1990s DIRECTV steel-grey 3D-beveled OSD, top channel banner, and navy/gold EPG grid.
+    - **SKY UK 2000s** (new): inspired by the iconic early-2000s Sky Digital UK OpenTV interface, featuring:
+      - Bottom **Search & Scan** OSD channel banner with white channel/date header, vivid royal-blue `NOW` & upcoming (`NEXT`) program rows, white action bar with orange-gold diamond indicators, Sky-styled action pills with yellow focus highlight, and an expandable Sky Digital synopsis panel above the banner.
+      - Full-screen **Sky Guide (`TV GUIDE LISTINGS`)** EPG with luminous sky-blue cloud gradient backdrop, white brand corner badge, azure orbital-arc header & footer bars, dark-navy time axis (`Today`, 30-min slots), deep royal-blue channel & program rows with bright Sky yellow focus highlight, 4-color RGBY interactive legend (`Page Up`, `Page Down`, `+24 Hours`, `-24 Hours`), and classic yellow `SELECT` prompt badge.
+      - Sky Digital **Services** numbered menu layout for Receiver Settings and all selector popups (Audio, Subtitles, Language, Themes), plus themed Playlist Manager/Editor, Stream Statistics, Buffering / No Signal box, Numeric Channel Entry, Radio Visualizer, Music Metadata overlay, and Teletext toolbar/keypad.
+  - Fully localized all new theme & Sky UK UI labels across all 10 supported languages.
 
 ### v1.0.1
 - **Quality Field Enhancements (Framerate & Aspect Ratio)**:

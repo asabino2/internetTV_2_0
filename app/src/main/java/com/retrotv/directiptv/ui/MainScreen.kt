@@ -4,6 +4,7 @@ import android.graphics.Color as AndroidColor
 import android.view.ViewGroup
 import androidx.annotation.OptIn
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
@@ -47,7 +48,12 @@ import com.retrotv.directiptv.ui.components.StreamStatsDialog
 import com.retrotv.directiptv.ui.components.TeletextFullscreenOverlay
 import com.retrotv.directiptv.ui.components.TrackDialogItem
 import com.retrotv.directiptv.ui.components.TrackSelectorDialog
+import com.retrotv.directiptv.ui.theme.AppTheme
+import com.retrotv.directiptv.ui.theme.LocalAppTheme
 import com.retrotv.directiptv.ui.theme.RetroColors
+import com.retrotv.directiptv.ui.theme.SkyRoyalBannerBrush
+import com.retrotv.directiptv.ui.theme.SkyUkColors
+import com.retrotv.directiptv.ui.theme.SkyWhiteStripBrush
 import com.retrotv.directiptv.ui.theme.directvRaisedBevel
 
 @OptIn(UnstableApi::class)
@@ -59,10 +65,15 @@ fun MainScreen(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val strings = state.strings
+    val appTheme = state.appTheme
     val currentChannel = state.currentChannel
     val currentProgram = currentChannel?.let { state.epgData.getCurrentProgram(it, state.nowMs) }
+    val nextProgram = currentChannel?.let { state.epgData.getNextProgram(it, state.nowMs) }
 
-    CompositionLocalProvider(LocalAppStrings provides strings) {
+    CompositionLocalProvider(
+        LocalAppStrings provides strings,
+        LocalAppTheme provides appTheme,
+    ) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -107,7 +118,14 @@ fun MainScreen(
             val isSettingsStack = state.overlayMode == OverlayMode.SETTINGS ||
                 state.overlayMode == OverlayMode.PLAYLIST_MANAGER ||
                 state.overlayMode == OverlayMode.PLAYLIST_EDITOR ||
-                state.overlayMode == OverlayMode.LANGUAGE_DIALOG
+                state.overlayMode == OverlayMode.LANGUAGE_DIALOG ||
+                state.overlayMode == OverlayMode.THEME_DIALOG
+
+            val isBannerVisible = currentChannel != null &&
+                (state.overlayMode == OverlayMode.BANNER ||
+                    state.overlayMode == OverlayMode.AUDIO_DIALOG ||
+                    state.overlayMode == OverlayMode.SUBTITLE_DIALOG ||
+                    state.overlayMode == OverlayMode.STATS_DIALOG)
 
             // 1b. Radio / Audio-Only Animated Visualizer (shown when channel has audio only, no video)
             if (currentChannel != null &&
@@ -125,16 +143,21 @@ fun MainScreen(
                 )
             }
 
-            // 1c. Bottom-Left Track Metadata Overlay (Song, Artist, Album for MP3 / ICY / ID3 / Vorbis)
+            // 1c. Track Metadata Overlay (Song, Artist, Album for MP3 / ICY / ID3 / Vorbis)
             if (currentChannel != null &&
                 state.playerState.mediaMetadata.hasDisplayableInfo() &&
                 state.overlayMode != OverlayMode.TELETEXT &&
                 state.overlayMode != OverlayMode.EPG &&
                 !isSettingsStack
             ) {
+                val metadataAlign = if (appTheme == AppTheme.SKY_UK_2000S && isBannerVisible) {
+                    Alignment.TopStart
+                } else {
+                    Alignment.BottomStart
+                }
                 MediaMetadataOverlay(
                     metadata = state.playerState.mediaMetadata,
-                    modifier = Modifier.align(Alignment.BottomStart),
+                    modifier = Modifier.align(metadataAlign),
                 )
             }
 
@@ -170,36 +193,51 @@ fun MainScreen(
                 }
             }
 
-            // 3. Classic DIRECTV Numeric Channel Entry OSD (when pressing 0-9 on remote)
+            // 3. Numeric Channel Entry OSD (when pressing 0-9 on remote)
             if (state.channelDigitBuffer.isNotEmpty()) {
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(top = 28.dp, end = 42.dp)
-                        .background(RetroColors.DirectvNavy)
-                        .directvRaisedBevel(thickness = 2.dp)
-                        .padding(horizontal = 18.dp, vertical = 10.dp),
-                ) {
-                    Text(
-                        text = "${strings.channelPrefix} ${state.channelDigitBuffer}",
-                        color = RetroColors.FocusGoldBright,
-                        fontSize = 30.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                    )
+                if (appTheme == AppTheme.SKY_UK_2000S) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(top = 28.dp, end = 42.dp)
+                            .border(2.dp, Color.White)
+                            .background(SkyRoyalBannerBrush)
+                            .padding(horizontal = 20.dp, vertical = 10.dp),
+                    ) {
+                        Text(
+                            text = state.channelDigitBuffer,
+                            color = SkyUkColors.FocusYellowTop,
+                            fontSize = 32.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            letterSpacing = 2.sp,
+                        )
+                    }
+                } else {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(top = 28.dp, end = 42.dp)
+                            .background(RetroColors.DirectvNavy)
+                            .directvRaisedBevel(thickness = 2.dp)
+                            .padding(horizontal = 18.dp, vertical = 10.dp),
+                    ) {
+                        Text(
+                            text = "${strings.channelPrefix} ${state.channelDigitBuffer}",
+                            color = RetroColors.FocusGoldBright,
+                            fontSize = 30.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                        )
+                    }
                 }
             }
 
-            // 4. DIRECTV Channel Banner Overlay (Image 1 & Image 2)
-            if (currentChannel != null &&
-                (state.overlayMode == OverlayMode.BANNER ||
-                    state.overlayMode == OverlayMode.AUDIO_DIALOG ||
-                    state.overlayMode == OverlayMode.SUBTITLE_DIALOG ||
-                    state.overlayMode == OverlayMode.STATS_DIALOG)
-            ) {
+            // 4. Themed Channel Banner Overlay (DIRECTV 90s top banner / SKY UK 2000s bottom Search & Scan banner)
+            if (isBannerVisible) {
                 ChannelBannerOverlay(
-                    channel = currentChannel,
+                    channel = currentChannel!!,
                     logoUrl = state.epgData.resolveLogoUrl(currentChannel),
                     program = currentProgram,
+                    nextProgram = nextProgram,
                     nowMs = state.nowMs,
                     audioLanguageLabel = state.playerState.currentAudioLanguageLabel,
                     subtitlesEnabled = state.playerState.subtitlesEnabled,
@@ -207,7 +245,9 @@ fun MainScreen(
                     focusedIconIndex = state.focusedBannerIconIndex,
                     isInfoExpanded = state.isInfoExpanded && state.overlayMode == OverlayMode.BANNER,
                     onIconClick = { idx -> viewModel.activateBannerIcon(idx) },
-                    modifier = Modifier.align(Alignment.TopCenter),
+                    modifier = Modifier.align(
+                        if (appTheme == AppTheme.SKY_UK_2000S) Alignment.BottomCenter else Alignment.TopCenter
+                    ),
                 )
             }
 
@@ -294,7 +334,7 @@ fun MainScreen(
                 )
             }
 
-            // 7. Late-90s DIRECTV EPG Overlay (Icon 6)
+            // 7. Themed EPG Overlay (DIRECTV 90s / SKY UK 2000s)
             if (state.overlayMode == OverlayMode.EPG) {
                 DirectvEpgOverlay(
                     channels = state.channels,
@@ -306,15 +346,20 @@ fun MainScreen(
                     activeChannelIndex = state.currentChannelIndex,
                     onTuneChannel = { idx -> viewModel.tuneToChannelIndex(idx, showBanner = true) },
                     onCellClick = { chIdx, startMs -> viewModel.focusEpgCell(chIdx, startMs) },
+                    onPageUp = { viewModel.epgPageStep(-8) },
+                    onPageDown = { viewModel.epgPageStep(8) },
+                    onPlus24Hours = { viewModel.epgShiftHours(24) },
+                    onMinus24Hours = { viewModel.epgShiftHours(-24) },
                 )
             }
 
-            // 8. Late-90s DIRECTV Settings Overlay (Icon 7)
+            // 8. Themed Settings Overlay (Icon 7)
             if (isSettingsStack) {
                 val canReload = state.config.hasValidM3uSource()
                 SettingsOverlay(
                     config = state.config,
                     activeLanguage = state.appLanguage,
+                    activeTheme = state.appTheme,
                     isActiveLayer = state.overlayMode == OverlayMode.SETTINGS,
                     isLoading = state.isLoadingContent,
                     statusMessage = state.statusMessage,
@@ -325,6 +370,7 @@ fun MainScreen(
                     onReloadList = { viewModel.reloadCurrentList() },
                     onOpenPlaylistManager = { viewModel.openPlaylistManager() },
                     onOpenLanguageSelector = { viewModel.openLanguageDialog() },
+                    onOpenThemeSelector = { viewModel.openThemeDialog() },
                     onDismiss = { viewModel.dismissSettings() },
                 )
             }
@@ -401,6 +447,32 @@ fun MainScreen(
                     )
                 }
             }
+
+            // 10. Theme Selector Popup (DIRECTV 90s / SKY UK 2000s)
+            if (state.overlayMode == OverlayMode.THEME_DIALOG) {
+                val themeItems = AppTheme.entries.map { theme ->
+                    TrackDialogItem(
+                        label = theme.displayName,
+                        isCurrentlyActive = theme == state.appTheme,
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(Color(0x88000000)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    TrackSelectorDialog(
+                        title = strings.themeDialogTitle,
+                        subtitle = strings.themeDialogSubtitle,
+                        items = themeItems,
+                        emptyMessage = "",
+                        focusedIndex = state.focusedDialogIndex,
+                        onSelectIndex = { idx -> viewModel.selectThemeAt(idx) },
+                        onDismiss = { viewModel.closeThemeDialog() },
+                    )
+                }
+            }
         }
     }
 }
@@ -415,6 +487,87 @@ private fun RetroSignalStatusBox(
     isError: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
+    val appTheme = LocalAppTheme.current
+    if (appTheme == AppTheme.SKY_UK_2000S) {
+        Column(
+            modifier = modifier
+                .width(580.dp)
+                .border(2.dp, Color.White)
+                .background(SkyUkColors.RoyalBlueDark),
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(
+                        if (isError) SkyUkColors.AlertRed else SkyUkColors.HeaderBlueMid
+                    )
+                    .padding(horizontal = 18.dp, vertical = 9.dp),
+            ) {
+                Text(
+                    text = title.uppercase(),
+                    color = SkyUkColors.TextWhite,
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    letterSpacing = 0.6.sp,
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(2.dp)
+                    .background(Color.White),
+            )
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(SkyRoyalBannerBrush)
+                    .padding(horizontal = 20.dp, vertical = 16.dp),
+            ) {
+                if (!statusHeading.isNullOrBlank()) {
+                    Text(
+                        text = statusHeading.uppercase(),
+                        color = SkyUkColors.FocusYellowTop,
+                        fontSize = 23.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        letterSpacing = 0.8.sp,
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                }
+                Text(
+                    text = message,
+                    color = SkyUkColors.TextWhite,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 4,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (!reconnectingNote.isNullOrBlank()) {
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = reconnectingNote,
+                        color = SkyUkColors.TextIceBlue,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+            }
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(SkyWhiteStripBrush)
+                    .padding(horizontal = 18.dp, vertical = 7.dp),
+            ) {
+                Text(
+                    text = hint,
+                    color = SkyUkColors.BannerHeaderText,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold,
+                )
+            }
+        }
+        return
+    }
+
     Column(
         modifier = modifier
             .width(560.dp)

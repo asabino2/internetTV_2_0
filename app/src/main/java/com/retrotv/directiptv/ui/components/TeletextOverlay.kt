@@ -44,7 +44,12 @@ import com.retrotv.directiptv.teletext.TeletextPage
 import com.retrotv.directiptv.teletext.TeletextPalette
 import com.retrotv.directiptv.teletext.TeletextUiSnapshot
 import com.retrotv.directiptv.teletext.TeletextZoomMode
+import com.retrotv.directiptv.ui.theme.AppTheme
+import com.retrotv.directiptv.ui.theme.LocalAppTheme
 import com.retrotv.directiptv.ui.theme.RetroColors
+import com.retrotv.directiptv.ui.theme.SkyRoyalRowBrush
+import com.retrotv.directiptv.ui.theme.SkyUkColors
+import com.retrotv.directiptv.ui.theme.SkyYellowHighlightBrush
 import com.retrotv.directiptv.ui.theme.directvRaisedBevel
 import com.retrotv.directiptv.ui.theme.directvSunkenBevel
 import kotlinx.coroutines.delay
@@ -471,12 +476,22 @@ private fun TeletextControlBar(
     val actions = TeletextToolbarAction.entries
     val safeFocus = focusedIndex.coerceIn(0, actions.lastIndex)
     val links = snapshot.currentPage?.fastextLinks ?: listOf(null, null, null, null)
+    val isSky = LocalAppTheme.current == AppTheme.SKY_UK_2000S
 
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .background(Color(0xEE101620))
-            .directvRaisedBevel(thickness = 1.5.dp)
+            .then(
+                if (isSky) {
+                    Modifier
+                        .border(1.5.dp, Color.White)
+                        .background(SkyUkColors.HeaderBlueLeft)
+                } else {
+                    Modifier
+                        .background(Color(0xEE101620))
+                        .directvRaisedBevel(thickness = 1.5.dp)
+                }
+            )
             .padding(horizontal = 8.dp, vertical = 5.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(5.dp),
@@ -594,19 +609,32 @@ private fun TeletextBarButton(
     dotColor: Color? = null,
     onClick: () -> Unit,
 ) {
-    val bg = when {
-        focused -> RetroColors.FocusGold
-        active -> Color(0xFF28558F)
-        else -> Color(0xFF242E3D)
+    val isSky = LocalAppTheme.current == AppTheme.SKY_UK_2000S
+    val bg = if (isSky) {
+        when {
+            focused -> SkyUkColors.FocusYellowMid
+            active -> SkyUkColors.HeaderBlueMid
+            else -> SkyUkColors.RoyalBlue
+        }
+    } else {
+        when {
+            focused -> RetroColors.FocusGold
+            active -> Color(0xFF28558F)
+            else -> Color(0xFF242E3D)
+        }
     }
     val fg = when {
-        focused -> Color(0xFF0A0D12)
+        focused -> if (isSky) SkyUkColors.FocusTextDark else Color(0xFF0A0D12)
         else -> Color(0xFFF0F4FA)
     }
 
     Row(
         modifier = Modifier
-            .then(if (focused) Modifier.border(2.dp, RetroColors.FocusGoldBright) else Modifier)
+            .then(
+                if (focused) Modifier.border(2.dp, if (isSky) Color.White else RetroColors.FocusGoldBright)
+                else if (isSky) Modifier.border(1.dp, Color(0x99FFFFFF))
+                else Modifier
+            )
             .background(bg)
             .clickable { onClick() }
             .padding(horizontal = 8.dp, vertical = 5.dp),
@@ -647,24 +675,35 @@ private fun TeletextKeypadPopup(
 ) {
     val labels = listOf("1", "2", "3", "4", "5", "6", "7", "8", "9", "CLR", "0", "✕")
     val safeFocus = focusedKeyIndex.coerceIn(0, 11)
+    val isSky = LocalAppTheme.current == AppTheme.SKY_UK_2000S
 
     Column(
         modifier = modifier
             .width(280.dp)
-            .background(RetroColors.PanelGrey)
-            .directvRaisedBevel(thickness = 2.5.dp)
-            .padding(5.dp),
+            .then(
+                if (isSky) {
+                    Modifier
+                        .border(2.dp, Color.White)
+                        .background(SkyUkColors.BackdropMid)
+                        .padding(5.dp)
+                } else {
+                    Modifier
+                        .background(RetroColors.PanelGrey)
+                        .directvRaisedBevel(thickness = 2.5.dp)
+                        .padding(5.dp)
+                }
+            ),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(RetroColors.DirectvNavy)
+                .background(if (isSky) SkyUkColors.HeaderBlueLeft else RetroColors.DirectvNavy)
                 .padding(horizontal = 12.dp, vertical = 7.dp),
         ) {
             Text(
                 text = strings.teletextKeypadTitle,
-                color = RetroColors.FocusGoldBright,
+                color = if (isSky) SkyUkColors.FocusYellowTop else RetroColors.FocusGoldBright,
                 fontSize = 15.sp,
                 fontWeight = FontWeight.ExtraBold,
             )
@@ -712,9 +751,18 @@ private fun TeletextKeypadPopup(
                         modifier = Modifier
                             .weight(1f)
                             .height(44.dp)
-                            .then(if (focused) Modifier.border(2.dp, RetroColors.FocusGoldBright) else Modifier)
-                            .background(if (focused) RetroColors.FocusGold else RetroColors.DirectvNavy)
-                            .directvRaisedBevel(thickness = 1.5.dp)
+                            .then(
+                                if (isSky) {
+                                    Modifier
+                                        .background(if (focused) SkyYellowHighlightBrush else SkyRoyalRowBrush)
+                                        .border(if (focused) 2.dp else 1.dp, Color.White)
+                                } else {
+                                    Modifier
+                                        .then(if (focused) Modifier.border(2.dp, RetroColors.FocusGoldBright) else Modifier)
+                                        .background(if (focused) RetroColors.FocusGold else RetroColors.DirectvNavy)
+                                        .directvRaisedBevel(thickness = 1.5.dp)
+                                }
+                            )
                             .clickable {
                                 when (idx) {
                                     in 0..8 -> onDigit(idx + 1)

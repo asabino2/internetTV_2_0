@@ -12,8 +12,8 @@ android {
         applicationId = "com.retrotv.directiptv"
         minSdk = 21
         targetSdk = 34
-        versionCode = 101
-        versionName = "1.0.1"
+        versionCode = 150
+        versionName = "1.5.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

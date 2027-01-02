@@ -36,6 +36,7 @@ class ConfigRepository(private val context: Context) {
         val LAST_CHANNEL_INDEX = intPreferencesKey("last_channel_index")
         val SETUP_COMPLETED = booleanPreferencesKey("setup_completed")
         val APP_LANGUAGE_CODE = stringPreferencesKey("app_language_code")
+        val APP_THEME_ID = stringPreferencesKey("app_theme_id")
         val PLAYLIST_PROFILES_JSON = stringPreferencesKey("playlist_profiles_json")
         val ACTIVE_PROFILE_ID = stringPreferencesKey("active_profile_id")
     }
@@ -61,6 +62,7 @@ class ConfigRepository(private val context: Context) {
         val legacyLastChannel = prefs[Keys.LAST_CHANNEL_INDEX] ?: 0
         val setupCompleted = prefs[Keys.SETUP_COMPLETED] ?: false
         val languageCode = prefs[Keys.APP_LANGUAGE_CODE].orEmpty()
+        val themeId = prefs[Keys.APP_THEME_ID].orEmpty()
 
         val savedProfiles = PlaylistProfile.deserializeList(prefs[Keys.PLAYLIST_PROFILES_JSON])
         val savedActiveId = prefs[Keys.ACTIVE_PROFILE_ID].orEmpty()
@@ -84,6 +86,7 @@ class ConfigRepository(private val context: Context) {
                 lastChannelIndex = active.lastChannelIndex,
                 hasCompletedInitialSetup = setupCompleted,
                 appLanguageCode = languageCode,
+                appThemeId = themeId,
                 profiles = savedProfiles,
                 activeProfileId = active.id,
             )
@@ -141,6 +144,7 @@ class ConfigRepository(private val context: Context) {
                 lastChannelIndex = legacyLastChannel,
                 hasCompletedInitialSetup = setupCompleted,
                 appLanguageCode = languageCode,
+                appThemeId = themeId,
                 profiles = migratedProfiles,
                 activeProfileId = migratedProfiles.firstOrNull()?.id.orEmpty(),
             )
@@ -167,6 +171,7 @@ class ConfigRepository(private val context: Context) {
             prefs[Keys.LAST_CHANNEL_INDEX] = config.lastChannelIndex
             prefs[Keys.SETUP_COMPLETED] = config.hasCompletedInitialSetup
             prefs[Keys.APP_LANGUAGE_CODE] = config.appLanguageCode
+            prefs[Keys.APP_THEME_ID] = config.appThemeId
             prefs[Keys.PLAYLIST_PROFILES_JSON] = PlaylistProfile.serializeList(config.profiles)
             prefs[Keys.ACTIVE_PROFILE_ID] = config.activeProfileId
         }
@@ -189,6 +194,12 @@ class ConfigRepository(private val context: Context) {
     suspend fun saveLanguageCode(languageCode: String) {
         context.configDataStore.edit { prefs ->
             prefs[Keys.APP_LANGUAGE_CODE] = languageCode
+        }
+    }
+
+    suspend fun saveThemeId(themeId: String) {
+        context.configDataStore.edit { prefs ->
+            prefs[Keys.APP_THEME_ID] = themeId
         }
     }
 }

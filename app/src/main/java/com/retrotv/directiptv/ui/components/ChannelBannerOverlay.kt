@@ -1,6 +1,7 @@
 package com.retrotv.directiptv.ui.components
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -9,6 +10,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -18,6 +20,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
@@ -29,7 +32,15 @@ import coil.compose.SubcomposeAsyncImage
 import com.retrotv.directiptv.i18n.LocalAppStrings
 import com.retrotv.directiptv.model.Channel
 import com.retrotv.directiptv.model.Program
+import com.retrotv.directiptv.ui.theme.AppTheme
+import com.retrotv.directiptv.ui.theme.LocalAppTheme
 import com.retrotv.directiptv.ui.theme.RetroColors
+import com.retrotv.directiptv.ui.theme.SkyDiamondIndicator
+import com.retrotv.directiptv.ui.theme.SkyRoyalBannerBrush
+import com.retrotv.directiptv.ui.theme.SkyRoyalRowBrush
+import com.retrotv.directiptv.ui.theme.SkyUkColors
+import com.retrotv.directiptv.ui.theme.SkyWhiteStripBrush
+import com.retrotv.directiptv.ui.theme.SkyYellowHighlightBrush
 import com.retrotv.directiptv.ui.theme.directvRaisedBevel
 import com.retrotv.directiptv.ui.theme.directvSunkenBevel
 
@@ -91,6 +102,7 @@ fun ChannelBannerOverlay(
     channel: Channel,
     logoUrl: String?,
     program: Program?,
+    nextProgram: Program? = null,
     nowMs: Long,
     audioLanguageLabel: String,
     subtitlesEnabled: Boolean,
@@ -100,6 +112,23 @@ fun ChannelBannerOverlay(
     onIconClick: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    if (LocalAppTheme.current == AppTheme.SKY_UK_2000S) {
+        SkyUkChannelBannerOverlay(
+            channel = channel,
+            program = program,
+            nextProgram = nextProgram,
+            nowMs = nowMs,
+            audioLanguageLabel = audioLanguageLabel,
+            subtitlesEnabled = subtitlesEnabled,
+            hasTeletext = hasTeletext,
+            focusedIconIndex = focusedIconIndex,
+            isInfoExpanded = isInfoExpanded,
+            onIconClick = onIconClick,
+            modifier = modifier,
+        )
+        return
+    }
+
     val strings = LocalAppStrings.current
     val locale = strings.language.locale
     val icons = BannerActionIcon.entries
@@ -363,5 +392,378 @@ fun ChannelBannerOverlay(
                 }
             }
         }
+    }
+}
+
+/**
+ * Authentic early-2000s Sky Digital (SKY UK) bottom Search & Scan channel banner.
+ * Features the white top channel/time strip, vivid royal-blue NOW / NEXT band,
+ * white bottom strip with orange diamond indicators & themed action buttons,
+ * and an expandable Sky Digital synopsis panel above the banner.
+ */
+@Composable
+private fun SkyUkChannelBannerOverlay(
+    channel: Channel,
+    program: Program?,
+    nextProgram: Program?,
+    nowMs: Long,
+    audioLanguageLabel: String,
+    subtitlesEnabled: Boolean,
+    hasTeletext: Boolean,
+    focusedIconIndex: Int,
+    isInfoExpanded: Boolean,
+    onIconClick: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val strings = LocalAppStrings.current
+    val locale = strings.language.locale
+    val icons = BannerActionIcon.entries
+    val safeFocusIndex = focusedIconIndex.coerceIn(0, icons.lastIndex)
+    val focusedIcon = icons[safeFocusIndex]
+
+    val currentTitle = program?.title ?: channel.name
+    val nextTimeLabel = nextProgram?.let { TimeFormatters.formatSkyTime(it.startTimeMs, locale) }.orEmpty()
+    val nextTitle = nextProgram?.title ?: strings.skyBannerNextUnavailable
+    val timeRange = if (program != null) {
+        TimeFormatters.formatTimeRange(program.startTimeMs, program.endTimeMs, strings)
+    } else {
+        strings.liveBroadcast
+    }
+    val rating = program?.rating?.takeIf { it.isNotBlank() } ?: strings.unrated
+    val category = program?.category?.takeIf { it.isNotBlank() } ?: channel.groupTitle.ifBlank { strings.defaultCategory }
+    val description = program?.description?.takeIf { it.isNotBlank() } ?: strings.noDescriptionAvailable
+
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 64.dp, vertical = 26.dp),
+    ) {
+        // Expandable Sky Digital Program Synopsis Box (opens directly above the Search & Scan banner)
+        if (isInfoExpanded) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .border(2.dp, Color.White)
+                    .background(SkyUkColors.RoyalBlueDark),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(SkyWhiteStripBrush)
+                        .padding(horizontal = 16.dp, vertical = 6.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = "$currentTitle  •  $timeRange",
+                        color = SkyUkColors.BannerHeaderText,
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Text(
+                        text = "$rating  •  $category",
+                        color = SkyUkColors.BannerTimeText,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                    )
+                }
+
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 180.dp)
+                        .background(SkyRoyalBannerBrush)
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                ) {
+                    if (!program?.subtitle.isNullOrBlank()) {
+                        Text(
+                            text = program!!.subtitle!!,
+                            color = SkyUkColors.FocusYellowTop,
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Bold,
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                    }
+                    Text(
+                        text = description,
+                        color = SkyUkColors.TextWhite,
+                        fontSize = 17.sp,
+                        fontWeight = FontWeight.Medium,
+                        lineHeight = 23.sp,
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(
+                        text = "${strings.audioLabel}: $audioLanguageLabel  •  ${strings.subtitleLabel}: ${if (subtitlesEnabled) strings.statusOn else strings.statusOff}",
+                        color = SkyUkColors.TextIceBlue,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.height(6.dp))
+        }
+
+        // Main 3-Band Sky Digital Search & Scan Banner (faithful to Image 1)
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .border(1.5.dp, Color(0xCCFFFFFF)),
+        ) {
+            // 1. TOP WHITE STRIP: Channel Number + Name (left) & Time + Date (right)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(SkyWhiteStripBrush)
+                    .padding(horizontal = 16.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Text(
+                        text = channel.number.toString(),
+                        color = SkyUkColors.BannerHeaderText,
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                    )
+                    Text(
+                        text = channel.name,
+                        color = SkyUkColors.BannerHeaderText,
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+
+                Spacer(modifier = Modifier.width(12.dp))
+
+                Text(
+                    text = TimeFormatters.formatSkyDateTime(nowMs, locale),
+                    color = SkyUkColors.BannerTimeText,
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                )
+            }
+
+            // 2. MIDDLE VIVID ROYAL SKY BLUE BAND: NOW & NEXT programme rows
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(SkyRoyalBannerBrush)
+                    .padding(horizontal = 16.dp, vertical = 9.dp),
+                verticalArrangement = Arrangement.spacedBy(5.dp),
+            ) {
+                // Row 1: NOW + Current Title + compact status badges
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = strings.skyBannerNowLabel,
+                        color = SkyUkColors.TextWhite,
+                        fontSize = 19.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        modifier = Modifier.width(104.dp),
+                        maxLines = 1,
+                    )
+                    Text(
+                        text = currentTitle,
+                        color = SkyUkColors.TextWhite,
+                        fontSize = 21.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Spacer(modifier = Modifier.width(10.dp))
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = audioLanguageLabel,
+                            color = SkyUkColors.TextIceBlue,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                        )
+                        if (subtitlesEnabled) {
+                            Box(
+                                modifier = Modifier
+                                    .background(SkyYellowHighlightBrush)
+                                    .padding(horizontal = 5.dp, vertical = 1.dp),
+                            ) {
+                                Text(
+                                    text = "CC",
+                                    color = SkyUkColors.FocusTextDark,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                )
+                            }
+                        }
+                        if (hasTeletext) {
+                            Box(
+                                modifier = Modifier
+                                    .background(Color(0xFF007AE6))
+                                    .border(1.dp, Color.White)
+                                    .padding(horizontal = 5.dp, vertical = 1.dp),
+                            ) {
+                                Text(
+                                    text = "TXT",
+                                    color = SkyUkColors.TextWhite,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // Row 2: Next Time + Next Title (pale ice-blue matching Image 1)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = nextTimeLabel.ifBlank { "—" },
+                        color = SkyUkColors.BannerNextText,
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.width(104.dp),
+                        maxLines = 1,
+                    )
+                    Text(
+                        text = nextTitle,
+                        color = SkyUkColors.BannerNextText,
+                        fontSize = 19.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Spacer(modifier = Modifier.width(10.dp))
+                    Text(
+                        text = category,
+                        color = Color(0xCC9CD6FF),
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                    )
+                }
+            }
+
+            // 3. BOTTOM WHITE STRIP: Orange diamond indicators + Sky action buttons
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(SkyWhiteStripBrush)
+                    .padding(horizontal = 14.dp, vertical = 5.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.weight(1f),
+                ) {
+                    SkyDiamondIndicator(size = 18.dp)
+                    Text(
+                        text = focusedIcon.localizedLabel(strings),
+                        color = SkyUkColors.BannerHeaderText,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    SkyDiamondIndicator(size = 16.dp)
+                    Text(
+                        text = "▲▼ ${strings.channelPrefix}",
+                        color = SkyUkColors.BannerTimeText,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                    )
+                }
+
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    icons.forEachIndexed { index, actionIcon ->
+                        val isEnabled = actionIcon != BannerActionIcon.TELETEXT || hasTeletext
+                        val isFocused = index == safeFocusIndex && isEnabled
+                        val isActive = (actionIcon == BannerActionIcon.INFO && isInfoExpanded) ||
+                            (actionIcon == BannerActionIcon.SUBTITLE && subtitlesEnabled)
+                        SkyBannerActionPill(
+                            icon = actionIcon,
+                            focused = isFocused,
+                            active = isActive,
+                            enabled = isEnabled,
+                            onClick = { onIconClick(index) },
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SkyBannerActionPill(
+    icon: BannerActionIcon,
+    focused: Boolean,
+    active: Boolean,
+    enabled: Boolean,
+    onClick: () -> Unit,
+) {
+    val shortCode = when (icon) {
+        BannerActionIcon.INFO -> "i"
+        BannerActionIcon.STATS -> "STAT"
+        BannerActionIcon.AUDIO -> "AUD"
+        BannerActionIcon.SUBTITLE -> "CC"
+        BannerActionIcon.TELETEXT -> "TXT"
+        BannerActionIcon.EPG -> "GUIDE"
+        BannerActionIcon.SETTINGS -> "MENU"
+    }
+
+    Box(
+        modifier = Modifier
+            .alpha(if (enabled) 1f else 0.35f)
+            .then(
+                when {
+                    focused -> Modifier
+                        .background(SkyYellowHighlightBrush)
+                        .border(1.5.dp, SkyUkColors.RoyalBlueDark)
+                    active -> Modifier
+                        .background(SkyUkColors.HeaderBlueMid)
+                        .border(1.dp, SkyUkColors.RoyalBlueDark)
+                    else -> Modifier
+                        .background(SkyRoyalRowBrush)
+                        .border(1.dp, Color(0xAA88BDF5))
+                }
+            )
+            .clickable(enabled = enabled) { onClick() }
+            .padding(horizontal = 9.dp, vertical = 4.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = shortCode,
+            color = if (focused) SkyUkColors.FocusTextDark else SkyUkColors.TextWhite,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.ExtraBold,
+            letterSpacing = 0.4.sp,
+        )
     }
 }
