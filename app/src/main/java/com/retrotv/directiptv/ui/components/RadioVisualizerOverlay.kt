@@ -37,6 +37,10 @@ import com.retrotv.directiptv.model.Channel
 import com.retrotv.directiptv.ui.theme.AppTheme
 import com.retrotv.directiptv.ui.theme.LocalAppTheme
 import com.retrotv.directiptv.ui.theme.RetroColors
+import com.retrotv.directiptv.ui.theme.SkyLaBackdrop
+import com.retrotv.directiptv.ui.theme.SkyLaBrandWatermark
+import com.retrotv.directiptv.ui.theme.SkyLaColors
+import com.retrotv.directiptv.ui.theme.SkyLaOsdBrush
 import com.retrotv.directiptv.ui.theme.SkyRoyalBannerBrush
 import com.retrotv.directiptv.ui.theme.SkyUkBackdrop
 import com.retrotv.directiptv.ui.theme.SkyUkColors
@@ -59,7 +63,8 @@ fun RadioVisualizerOverlay(
     modifier: Modifier = Modifier,
 ) {
     val strings = LocalAppStrings.current
-    val isSky = LocalAppTheme.current == AppTheme.SKY_UK_2000S
+    val theme = LocalAppTheme.current
+    val isSky = theme == AppTheme.SKY_UK_2000S
     val infiniteTransition = rememberInfiniteTransition(label = "radio_visualizer")
     val phase by infiniteTransition.animateFloat(
         initialValue = 0f,
@@ -70,6 +75,107 @@ fun RadioVisualizerOverlay(
         ),
         label = "spectrum_phase",
     )
+
+    if (theme == AppTheme.SKY_LA_2003) {
+        SkyLaBackdrop(modifier = modifier) {
+            Box(
+                modifier = Modifier.fillMaxSize(),
+                contentAlignment = Alignment.Center,
+            ) {
+                Column(
+                    modifier = Modifier
+                        .width(660.dp)
+                        .border(1.5.dp, SkyLaColors.OsdBevelLight)
+                        .background(SkyLaOsdBrush)
+                        .padding(22.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = strings.radioAudioOnlyBadge,
+                                color = SkyLaColors.AmberGoldBright,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                            )
+                            Text(
+                                text = "${channel.number}  ${channel.name}",
+                                color = SkyLaColors.TextWhite,
+                                fontSize = 24.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            if (!stationName.isNullOrBlank() && !stationName.equals(channel.name, ignoreCase = true)) {
+                                Text(
+                                    text = stationName,
+                                    color = SkyLaColors.TextIceBlue,
+                                    fontSize = 15.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                        SkyLaBrandWatermark()
+                    }
+
+                    Spacer(modifier = Modifier.height(18.dp))
+
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(150.dp)
+                            .border(1.5.dp, SkyLaColors.OsdPanelBorder)
+                            .background(SkyLaColors.OsdNavyDeep)
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                    ) {
+                        Canvas(modifier = Modifier.fillMaxSize()) {
+                            val barCount = 20
+                            val segments = 12
+                            val barGap = 8f
+                            val segGap = 4f
+                            val totalGap = barGap * (barCount - 1)
+                            val barW = ((size.width - totalGap) / barCount).coerceAtLeast(6f)
+                            val segH = ((size.height - segGap * (segments - 1)) / segments).coerceAtLeast(4f)
+
+                            for (i in 0 until barCount) {
+                                val freq1 = sin(phase + i * 0.55f)
+                                val freq2 = sin(phase * 2f - i * 0.35f) * 0.45f
+                                val centerBoost = 1f - abs((i - barCount / 2f) / (barCount / 1.6f)) * 0.32f
+                                val normalized = (((freq1 + freq2 + 1.45f) / 2.9f) * centerBoost).coerceIn(0.12f, 0.98f)
+                                val activeSegs = (normalized * segments).toInt().coerceIn(1, segments)
+
+                                val x = i * (barW + barGap)
+                                for (s in 0 until segments) {
+                                    val y = size.height - (s + 1) * segH - s * segGap
+                                    val color = if (s < activeSegs) {
+                                        when {
+                                            s >= segments - 2 -> SkyLaColors.AmberGoldBright
+                                            s >= segments - 5 -> SkyLaColors.TextIceBlue
+                                            else -> Color(0xFF1A72E0)
+                                        }
+                                    } else {
+                                        Color(0xFF041C48)
+                                    }
+                                    drawRect(
+                                        color = color,
+                                        topLeft = Offset(x, y),
+                                        size = Size(barW, segH),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        return
+    }
 
     if (isSky) {
         SkyUkBackdrop(modifier = modifier) {

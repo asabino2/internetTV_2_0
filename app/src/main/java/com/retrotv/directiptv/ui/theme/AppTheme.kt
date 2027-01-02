@@ -11,7 +11,8 @@ enum class AppTheme(
     val displayName: String,
 ) {
     DIRECTV_90S("directv_90s", "DIRECTV 90s"),
-    SKY_UK_2000S("sky_uk_2000s", "SKY UK 2000s");
+    SKY_UK_2000S("sky_uk_2000s", "SKY UK 2000s"),
+    SKY_LA_2003("sky_la_2003", "SKY Latin America 2003 (OpenTV)");
 
     companion object {
         fun fromId(id: String?): AppTheme {

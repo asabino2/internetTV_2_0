@@ -32,6 +32,11 @@ import com.retrotv.directiptv.i18n.LocalAppStrings
 import com.retrotv.directiptv.ui.theme.AppTheme
 import com.retrotv.directiptv.ui.theme.LocalAppTheme
 import com.retrotv.directiptv.ui.theme.RetroColors
+import com.retrotv.directiptv.ui.theme.SkyLaActionCircleBadge
+import com.retrotv.directiptv.ui.theme.SkyLaColors
+import com.retrotv.directiptv.ui.theme.SkyLaGoldRing
+import com.retrotv.directiptv.ui.theme.SkyLaOsdBrush
+import com.retrotv.directiptv.ui.theme.SkyLaPanelBrush
 import com.retrotv.directiptv.ui.theme.SkyRoyalRowBrush
 import com.retrotv.directiptv.ui.theme.SkySelectBadge
 import com.retrotv.directiptv.ui.theme.SkyUkColors
@@ -65,6 +70,159 @@ fun TrackSelectorDialog(
         if (items.isNotEmpty() && focusedIndex in items.indices) {
             listState.animateScrollToItem(focusedIndex)
         }
+    }
+
+    if (LocalAppTheme.current == AppTheme.SKY_LA_2003) {
+        Column(
+            modifier = modifier
+                .widthIn(min = 480.dp, max = 640.dp)
+                .border(1.5.dp, SkyLaColors.OsdBevelLight)
+                .background(SkyLaOsdBrush),
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(SkyLaColors.OsdNavyDeep)
+                    .padding(horizontal = 18.dp, vertical = 11.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = title,
+                    color = SkyLaColors.AmberGoldBright,
+                    fontSize = 20.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.clickable { onDismiss() },
+                ) {
+                    SkyLaActionCircleBadge("?", size = 18.dp)
+                    Text(
+                        text = strings.backCloseShort,
+                        color = SkyLaColors.FocusTextGold,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+            }
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(1.dp)
+                    .background(SkyLaColors.OsdPanelBorder),
+            )
+
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(16.dp),
+            ) {
+                Text(
+                    text = subtitle,
+                    color = SkyLaColors.TextIceBlue,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+
+                if (items.isEmpty()) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .border(1.dp, SkyLaColors.OsdPanelBorder)
+                            .background(SkyLaPanelBrush)
+                            .padding(16.dp),
+                    ) {
+                        Text(
+                            text = emptyMessage,
+                            color = SkyLaColors.TextWhite,
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Medium,
+                        )
+                    }
+                } else {
+                    LazyColumn(
+                        state = listState,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 360.dp)
+                            .border(1.dp, SkyLaColors.OsdPanelBorder)
+                            .background(SkyLaPanelBrush)
+                            .padding(vertical = 6.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        itemsIndexed(items) { index, item ->
+                            val isFocused = index == focusedIndex
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .then(
+                                        if (isFocused) {
+                                            Modifier
+                                                .background(SkyLaColors.FocusRowBg)
+                                                .border(1.5.dp, SkyLaColors.FocusRowBorder)
+                                        } else {
+                                            Modifier
+                                        }
+                                    )
+                                    .clickable { onSelectIndex(index) }
+                                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    modifier = Modifier.weight(1f),
+                                ) {
+                                    if (isFocused) {
+                                        SkyLaGoldRing(size = 18.dp)
+                                    } else {
+                                        Spacer(modifier = Modifier.width(18.dp))
+                                    }
+                                    Text(
+                                        text = item.label,
+                                        color = if (isFocused) SkyLaColors.FocusTextGold else SkyLaColors.TextWhite,
+                                        fontSize = 18.sp,
+                                        fontWeight = if (isFocused || item.isCurrentlyActive) FontWeight.ExtraBold else FontWeight.SemiBold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                                if (item.isCurrentlyActive) {
+                                    Text(
+                                        text = strings.activeBadge,
+                                        color = SkyLaColors.AmberGoldBright,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.ExtraBold,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(SkyLaColors.OsdNavyDeep)
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                SkyLaGoldRing(size = 15.dp)
+                Text(
+                    text = strings.dialogNavigationHint,
+                    color = SkyLaColors.TextIceBlue,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
+        }
+        return
     }
 
     if (LocalAppTheme.current == AppTheme.SKY_UK_2000S) {

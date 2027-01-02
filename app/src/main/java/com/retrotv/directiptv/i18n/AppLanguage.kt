@@ -16,7 +16,12 @@ enum class AppLanguage(
     TURKISH("tr", "Türkçe", Locale("tr", "TR")),
     CHINESE("zh", "中文", Locale.SIMPLIFIED_CHINESE),
     RUSSIAN("ru", "Русский", Locale("ru", "RU")),
-    UKRAINIAN("uk", "Українська", Locale("uk", "UA"));
+    UKRAINIAN("uk", "Українська", Locale("uk", "UA")),
+    JAPANESE("ja", "日本語", Locale.JAPAN),
+    ARABIC("ar", "العربية", Locale("ar", "SA"));
+
+    val isRtl: Boolean
+        get() = this == ARABIC
 
     companion object {
         /**

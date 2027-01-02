@@ -25,8 +25,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -51,6 +56,8 @@ import com.retrotv.directiptv.ui.components.TrackSelectorDialog
 import com.retrotv.directiptv.ui.theme.AppTheme
 import com.retrotv.directiptv.ui.theme.LocalAppTheme
 import com.retrotv.directiptv.ui.theme.RetroColors
+import com.retrotv.directiptv.ui.theme.SkyLaColors
+import com.retrotv.directiptv.ui.theme.SkyLaOsdBrush
 import com.retrotv.directiptv.ui.theme.SkyRoyalBannerBrush
 import com.retrotv.directiptv.ui.theme.SkyUkColors
 import com.retrotv.directiptv.ui.theme.SkyWhiteStripBrush
@@ -70,9 +77,12 @@ fun MainScreen(
     val currentProgram = currentChannel?.let { state.epgData.getCurrentProgram(it, state.nowMs) }
     val nextProgram = currentChannel?.let { state.epgData.getNextProgram(it, state.nowMs) }
 
+    val layoutDir = if (state.appLanguage.isRtl) LayoutDirection.Rtl else LayoutDirection.Ltr
+
     CompositionLocalProvider(
         LocalAppStrings provides strings,
         LocalAppTheme provides appTheme,
+        LocalLayoutDirection provides layoutDir,
     ) {
         Box(
             modifier = Modifier
@@ -150,7 +160,7 @@ fun MainScreen(
                 state.overlayMode != OverlayMode.EPG &&
                 !isSettingsStack
             ) {
-                val metadataAlign = if (appTheme == AppTheme.SKY_UK_2000S && isBannerVisible) {
+                val metadataAlign = if (appTheme != AppTheme.DIRECTV_90S && isBannerVisible) {
                     Alignment.TopStart
                 } else {
                     Alignment.BottomStart
@@ -195,43 +205,110 @@ fun MainScreen(
 
             // 3. Numeric Channel Entry OSD (when pressing 0-9 on remote)
             if (state.channelDigitBuffer.isNotEmpty()) {
-                if (appTheme == AppTheme.SKY_UK_2000S) {
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .padding(top = 28.dp, end = 42.dp)
-                            .border(2.dp, Color.White)
-                            .background(SkyRoyalBannerBrush)
-                            .padding(horizontal = 20.dp, vertical = 10.dp),
-                    ) {
-                        Text(
-                            text = state.channelDigitBuffer,
-                            color = SkyUkColors.FocusYellowTop,
-                            fontSize = 32.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                            letterSpacing = 2.sp,
-                        )
+                when (appTheme) {
+                    AppTheme.SKY_UK_2000S -> {
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .padding(top = 28.dp, end = 42.dp)
+                                .border(2.dp, Color.White)
+                                .background(SkyRoyalBannerBrush)
+                                .padding(horizontal = 20.dp, vertical = 10.dp),
+                        ) {
+                            Text(
+                                text = state.channelDigitBuffer,
+                                color = SkyUkColors.FocusYellowTop,
+                                fontSize = 32.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                letterSpacing = 2.sp,
+                            )
+                        }
                     }
-                } else {
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .padding(top = 28.dp, end = 42.dp)
-                            .background(RetroColors.DirectvNavy)
-                            .directvRaisedBevel(thickness = 2.dp)
-                            .padding(horizontal = 18.dp, vertical = 10.dp),
-                    ) {
-                        Text(
-                            text = "${strings.channelPrefix} ${state.channelDigitBuffer}",
-                            color = RetroColors.FocusGoldBright,
-                            fontSize = 30.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                        )
+                    AppTheme.SKY_LA_2003 -> {
+                        Column(
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .padding(top = 24.dp, end = 48.dp),
+                            horizontalAlignment = Alignment.End,
+                        ) {
+                            Text(
+                                text = state.channelDigitBuffer,
+                                style = TextStyle(
+                                    color = SkyLaColors.AmberGoldBright,
+                                    fontSize = 54.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    shadow = Shadow(
+                                        color = Color(0xDD000000),
+                                        offset = Offset(3f, 3f),
+                                        blurRadius = 6f,
+                                    ),
+                                ),
+                            )
+                        }
+                    }
+                    AppTheme.DIRECTV_90S -> {
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .padding(top = 28.dp, end = 42.dp)
+                                .background(RetroColors.DirectvNavy)
+                                .directvRaisedBevel(thickness = 2.dp)
+                                .padding(horizontal = 18.dp, vertical = 10.dp),
+                        ) {
+                            Text(
+                                text = "${strings.channelPrefix} ${state.channelDigitBuffer}",
+                                color = RetroColors.FocusGoldBright,
+                                fontSize = 30.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                            )
+                        }
                     }
                 }
             }
 
-            // 4. Themed Channel Banner Overlay (DIRECTV 90s top banner / SKY UK 2000s bottom Search & Scan banner)
+            // 3b. Floating Top-Right Amber-Gold Channel Number + Name for SKY Latin America 2003 (Video style)
+            if (appTheme == AppTheme.SKY_LA_2003 &&
+                isBannerVisible &&
+                state.channelDigitBuffer.isEmpty()
+            ) {
+                Column(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(top = 22.dp, end = 48.dp),
+                    horizontalAlignment = Alignment.End,
+                ) {
+                    Text(
+                        text = currentChannel!!.number.toString(),
+                        style = TextStyle(
+                            color = SkyLaColors.AmberGoldBright,
+                            fontSize = 52.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            shadow = Shadow(
+                                color = Color(0xDD000000),
+                                offset = Offset(3f, 3f),
+                                blurRadius = 6f,
+                            ),
+                        ),
+                    )
+                    Text(
+                        text = currentChannel.name,
+                        style = TextStyle(
+                            color = SkyLaColors.AmberGold,
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.Bold,
+                            shadow = Shadow(
+                                color = Color(0xDD000000),
+                                offset = Offset(2f, 2f),
+                                blurRadius = 4f,
+                            ),
+                        ),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+
+            // 4. Themed Channel Banner Overlay (DIRECTV 90s top / SKY UK & SKY LA bottom)
             if (isBannerVisible) {
                 ChannelBannerOverlay(
                     channel = currentChannel!!,
@@ -246,7 +323,7 @@ fun MainScreen(
                     isInfoExpanded = state.isInfoExpanded && state.overlayMode == OverlayMode.BANNER,
                     onIconClick = { idx -> viewModel.activateBannerIcon(idx) },
                     modifier = Modifier.align(
-                        if (appTheme == AppTheme.SKY_UK_2000S) Alignment.BottomCenter else Alignment.TopCenter
+                        if (appTheme == AppTheme.DIRECTV_90S) Alignment.TopCenter else Alignment.BottomCenter
                     ),
                 )
             }
@@ -488,6 +565,50 @@ private fun RetroSignalStatusBox(
     modifier: Modifier = Modifier,
 ) {
     val appTheme = LocalAppTheme.current
+    if (appTheme == AppTheme.SKY_LA_2003) {
+        // Authentic SKY Latin America 2003 OpenTV centered deep-blue system message box (Image 1)
+        Column(
+            modifier = modifier
+                .width(600.dp)
+                .border(1.5.dp, SkyLaColors.OsdPanelBorder)
+                .background(SkyLaOsdBrush)
+                .padding(horizontal = 28.dp, vertical = 22.dp),
+        ) {
+            Text(
+                text = if (!statusHeading.isNullOrBlank()) "$statusHeading  ($title)" else title,
+                color = SkyLaColors.AmberGoldBright,
+                fontSize = 18.sp,
+                fontWeight = FontWeight.ExtraBold,
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            Text(
+                text = message,
+                color = SkyLaColors.TextWhite,
+                fontSize = 19.sp,
+                fontWeight = FontWeight.SemiBold,
+                lineHeight = 25.sp,
+                maxLines = 4,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (!reconnectingNote.isNullOrBlank()) {
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    text = reconnectingNote,
+                    color = SkyLaColors.TextIceBlue,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
+            Spacer(modifier = Modifier.height(10.dp))
+            Text(
+                text = hint,
+                color = SkyLaColors.TextMutedBlue,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold,
+            )
+        }
+        return
+    }
     if (appTheme == AppTheme.SKY_UK_2000S) {
         Column(
             modifier = modifier

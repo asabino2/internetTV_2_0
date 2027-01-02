@@ -32,6 +32,9 @@ import com.retrotv.directiptv.model.StreamStats
 import com.retrotv.directiptv.ui.theme.AppTheme
 import com.retrotv.directiptv.ui.theme.LocalAppTheme
 import com.retrotv.directiptv.ui.theme.RetroColors
+import com.retrotv.directiptv.ui.theme.SkyLaColors
+import com.retrotv.directiptv.ui.theme.SkyLaOsdBrush
+import com.retrotv.directiptv.ui.theme.SkyLaPanelBrush
 import com.retrotv.directiptv.ui.theme.SkyRoyalRowBrush
 import com.retrotv.directiptv.ui.theme.SkyUkColors
 import com.retrotv.directiptv.ui.theme.SkyWhiteStripBrush
@@ -100,22 +103,26 @@ fun StreamStatsDialog(
         stats.videoQualityTier.ifBlank { strings.statsUnavailable }
     }
 
-    val isSky = LocalAppTheme.current == AppTheme.SKY_UK_2000S
+    val theme = LocalAppTheme.current
+    val isSky = theme == AppTheme.SKY_UK_2000S
+    val isSkyLa = theme == AppTheme.SKY_LA_2003
 
     Column(
         modifier = modifier
             .widthIn(min = 600.dp, max = 820.dp)
             .then(
-                if (isSky) {
-                    Modifier
+                when (theme) {
+                    AppTheme.SKY_UK_2000S -> Modifier
                         .border(2.dp, Color.White)
                         .background(
                             Brush.verticalGradient(
                                 colors = listOf(SkyUkColors.BackdropMid, SkyUkColors.BackdropGlow)
                             )
                         )
-                } else {
-                    Modifier
+                    AppTheme.SKY_LA_2003 -> Modifier
+                        .border(1.5.dp, SkyLaColors.OsdBevelLight)
+                        .background(SkyLaOsdBrush)
+                    AppTheme.DIRECTV_90S -> Modifier
                         .background(RetroColors.PanelGrey)
                         .directvRaisedBevel(thickness = 3.dp)
                         .padding(4.dp)
@@ -127,8 +134,8 @@ fun StreamStatsDialog(
             modifier = Modifier
                 .fillMaxWidth()
                 .then(
-                    if (isSky) {
-                        Modifier.background(
+                    when (theme) {
+                        AppTheme.SKY_UK_2000S -> Modifier.background(
                             Brush.horizontalGradient(
                                 colors = listOf(
                                     SkyUkColors.HeaderBlueLeft,
@@ -137,8 +144,8 @@ fun StreamStatsDialog(
                                 )
                             )
                         )
-                    } else {
-                        Modifier.background(RetroColors.DirectvNavy)
+                        AppTheme.SKY_LA_2003 -> Modifier.background(SkyLaColors.OsdNavyDeep)
+                        AppTheme.DIRECTV_90S -> Modifier.background(RetroColors.DirectvNavy)
                     }
                 )
                 .padding(horizontal = 16.dp, vertical = 10.dp),
@@ -152,7 +159,11 @@ fun StreamStatsDialog(
             ) {
                 Text(
                     text = "${strings.statsDialogTitle} — ${strings.channelPrefix} ${channel.number} ${channel.name}",
-                    color = if (isSky) SkyUkColors.TextWhite else RetroColors.TextWhite,
+                    color = when (theme) {
+                        AppTheme.SKY_UK_2000S -> SkyUkColors.TextWhite
+                        AppTheme.SKY_LA_2003 -> SkyLaColors.AmberGoldBright
+                        AppTheme.DIRECTV_90S -> RetroColors.TextWhite
+                    },
                     fontSize = 18.sp,
                     fontWeight = FontWeight.ExtraBold,
                     maxLines = 1,
@@ -161,18 +172,22 @@ fun StreamStatsDialog(
             }
             Text(
                 text = strings.backCloseShort,
-                color = if (isSky) SkyUkColors.FocusYellowTop else RetroColors.FocusGoldBright,
+                color = when (theme) {
+                    AppTheme.SKY_UK_2000S -> SkyUkColors.FocusYellowTop
+                    AppTheme.SKY_LA_2003 -> SkyLaColors.FocusTextGold
+                    AppTheme.DIRECTV_90S -> RetroColors.FocusGoldBright
+                },
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier.clickable { onDismiss() },
             )
         }
-        if (isSky) {
+        if (isSky || isSkyLa) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(2.dp)
-                    .background(Color.White),
+                    .height(if (isSky) 2.dp else 1.dp)
+                    .background(if (isSky) Color.White else SkyLaColors.OsdPanelBorder),
             )
         }
 
@@ -183,12 +198,14 @@ fun StreamStatsDialog(
                 .heightIn(max = 460.dp)
                 .padding(12.dp)
                 .then(
-                    if (isSky) {
-                        Modifier
+                    when (theme) {
+                        AppTheme.SKY_UK_2000S -> Modifier
                             .border(1.5.dp, Color.White)
                             .background(SkyUkColors.RoyalBlueDark)
-                    } else {
-                        Modifier
+                        AppTheme.SKY_LA_2003 -> Modifier
+                            .border(1.dp, SkyLaColors.OsdPanelBorder)
+                            .background(SkyLaColors.OsdNavyDeep)
+                        AppTheme.DIRECTV_90S -> Modifier
                             .background(Color(0xFF6B737E))
                             .directvSunkenBevel(thickness = 2.dp)
                     }
@@ -342,8 +359,11 @@ fun StreamStatsDialog(
             modifier = Modifier
                 .fillMaxWidth()
                 .then(
-                    if (isSky) Modifier.background(SkyUkColors.HeaderBlueLeft)
-                    else Modifier
+                    when (theme) {
+                        AppTheme.SKY_UK_2000S -> Modifier.background(SkyUkColors.HeaderBlueLeft)
+                        AppTheme.SKY_LA_2003 -> Modifier.background(SkyLaColors.OsdNavyDeep)
+                        AppTheme.DIRECTV_90S -> Modifier
+                    }
                 )
                 .padding(horizontal = 14.dp, vertical = 7.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -351,13 +371,21 @@ fun StreamStatsDialog(
         ) {
             Text(
                 text = strings.statsDialogHint,
-                color = if (isSky) SkyUkColors.TextWhite else RetroColors.TextDark,
+                color = when (theme) {
+                    AppTheme.SKY_UK_2000S -> SkyUkColors.TextWhite
+                    AppTheme.SKY_LA_2003 -> SkyLaColors.TextIceBlue
+                    AppTheme.DIRECTV_90S -> RetroColors.TextDark
+                },
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Bold,
             )
             Text(
                 text = "INTERNET TV NEO",
-                color = if (isSky) SkyUkColors.FocusYellowTop else RetroColors.DirectvNavyDark,
+                color = when (theme) {
+                    AppTheme.SKY_UK_2000S -> SkyUkColors.FocusYellowTop
+                    AppTheme.SKY_LA_2003 -> SkyLaColors.AmberGoldBright
+                    AppTheme.DIRECTV_90S -> RetroColors.DirectvNavyDark
+                },
                 fontSize = 12.sp,
                 fontWeight = FontWeight.ExtraBold,
             )
@@ -372,17 +400,19 @@ private fun StatsKeyValueRow(
     highlightBadge: String? = null,
     maxLines: Int = 1,
 ) {
-    val isSky = LocalAppTheme.current == AppTheme.SKY_UK_2000S
+    val theme = LocalAppTheme.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .then(
-                if (isSky) {
-                    Modifier
+                when (theme) {
+                    AppTheme.SKY_UK_2000S -> Modifier
                         .background(SkyWhiteStripBrush)
                         .border(1.dp, SkyUkColors.DividerLightBlue)
-                } else {
-                    Modifier
+                    AppTheme.SKY_LA_2003 -> Modifier
+                        .background(SkyLaPanelBrush)
+                        .border(1.dp, SkyLaColors.OsdPanelBorder)
+                    AppTheme.DIRECTV_90S -> Modifier
                         .background(Color(0xFFB3BBC6))
                         .directvRaisedBevel(thickness = 1.dp)
                 }
@@ -392,7 +422,11 @@ private fun StatsKeyValueRow(
     ) {
         Text(
             text = "$label:",
-            color = if (isSky) SkyUkColors.BannerHeaderText else RetroColors.DirectvNavyDark,
+            color = when (theme) {
+                AppTheme.SKY_UK_2000S -> SkyUkColors.BannerHeaderText
+                AppTheme.SKY_LA_2003 -> SkyLaColors.TextIceBlue
+                AppTheme.DIRECTV_90S -> RetroColors.DirectvNavyDark
+            },
             fontSize = 14.sp,
             fontWeight = FontWeight.ExtraBold,
             modifier = Modifier.width(215.dp),
@@ -405,7 +439,11 @@ private fun StatsKeyValueRow(
                 highlightBadge == "HDR" -> Color(0xFF8A2BE2)
                 highlightBadge == "SDR" -> Color(0xFF3E5673)
                 highlightBadge.startsWith("HD") -> Color(0xFF1F6A3B)
-                highlightBadge == "SD" -> if (isSky) SkyUkColors.RoyalBlue else RetroColors.DirectvNavy
+                highlightBadge == "SD" -> when (theme) {
+                    AppTheme.SKY_UK_2000S -> SkyUkColors.RoyalBlue
+                    AppTheme.SKY_LA_2003 -> Color(0xFF0A4CA8)
+                    AppTheme.DIRECTV_90S -> RetroColors.DirectvNavy
+                }
                 else -> Color(0xFF8C5319)
             }
             Box(
@@ -415,7 +453,11 @@ private fun StatsKeyValueRow(
             ) {
                 Text(
                     text = highlightBadge,
-                    color = if (isSky) SkyUkColors.FocusYellowTop else RetroColors.FocusGoldBright,
+                    color = when (theme) {
+                        AppTheme.SKY_UK_2000S -> SkyUkColors.FocusYellowTop
+                        AppTheme.SKY_LA_2003 -> SkyLaColors.AmberGoldBright
+                        AppTheme.DIRECTV_90S -> RetroColors.FocusGoldBright
+                    },
                     fontSize = 12.sp,
                     fontWeight = FontWeight.ExtraBold,
                 )
@@ -424,7 +466,11 @@ private fun StatsKeyValueRow(
         }
         Text(
             text = value,
-            color = if (isSky) SkyUkColors.FocusTextDark else RetroColors.TextBlack,
+            color = when (theme) {
+                AppTheme.SKY_UK_2000S -> SkyUkColors.FocusTextDark
+                AppTheme.SKY_LA_2003 -> SkyLaColors.TextWhite
+                AppTheme.DIRECTV_90S -> RetroColors.TextBlack
+            },
             fontSize = 14.sp,
             fontWeight = FontWeight.SemiBold,
             maxLines = maxLines,
@@ -436,16 +482,26 @@ private fun StatsKeyValueRow(
 
 @Composable
 private fun StatsSubHeader(text: String) {
-    val isSky = LocalAppTheme.current == AppTheme.SKY_UK_2000S
+    val theme = LocalAppTheme.current
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .background(if (isSky) SkyUkColors.HeaderBlueMid else RetroColors.DirectvNavy)
+            .background(
+                when (theme) {
+                    AppTheme.SKY_UK_2000S -> SkyUkColors.HeaderBlueMid
+                    AppTheme.SKY_LA_2003 -> Color(0xFF0A4CA8)
+                    AppTheme.DIRECTV_90S -> RetroColors.DirectvNavy
+                }
+            )
             .padding(horizontal = 10.dp, vertical = 4.dp),
     ) {
         Text(
-            text = if (isSky) text.uppercase() else text,
-            color = if (isSky) SkyUkColors.FocusYellowTop else RetroColors.FocusGoldBright,
+            text = if (theme == AppTheme.SKY_UK_2000S) text.uppercase() else text,
+            color = when (theme) {
+                AppTheme.SKY_UK_2000S -> SkyUkColors.FocusYellowTop
+                AppTheme.SKY_LA_2003 -> SkyLaColors.AmberGoldBright
+                AppTheme.DIRECTV_90S -> RetroColors.FocusGoldBright
+            },
             fontSize = 13.sp,
             fontWeight = FontWeight.ExtraBold,
         )
@@ -458,17 +514,20 @@ private fun StatsListItemRow(
     isActive: Boolean,
     activeBadge: String,
 ) {
-    val isSky = LocalAppTheme.current == AppTheme.SKY_UK_2000S
+    val theme = LocalAppTheme.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .then(
-                if (isSky) {
-                    Modifier
+                when (theme) {
+                    AppTheme.SKY_UK_2000S -> Modifier
                         .background(if (isActive) SkyRoyalRowBrush else SkyWhiteStripBrush)
                         .border(1.dp, if (isActive) SkyUkColors.FocusYellowTop else SkyUkColors.DividerLightBlue)
-                } else {
-                    Modifier
+                    AppTheme.SKY_LA_2003 -> (
+                        if (isActive) Modifier.background(SkyLaColors.FocusRowBg)
+                        else Modifier.background(SkyLaPanelBrush)
+                    ).border(1.dp, if (isActive) SkyLaColors.FocusRowBorder else SkyLaColors.OsdPanelBorder)
+                    AppTheme.DIRECTV_90S -> Modifier
                         .background(if (isActive) RetroColors.EpgCellBlue else Color(0xFF9EA7B3))
                         .directvRaisedBevel(thickness = 1.dp)
                 }
@@ -479,10 +538,10 @@ private fun StatsListItemRow(
     ) {
         Text(
             text = text,
-            color = if (isSky) {
-                if (isActive) SkyUkColors.TextWhite else SkyUkColors.FocusTextDark
-            } else {
-                if (isActive) RetroColors.TextWhite else RetroColors.TextBlack
+            color = when (theme) {
+                AppTheme.SKY_UK_2000S -> if (isActive) SkyUkColors.TextWhite else SkyUkColors.FocusTextDark
+                AppTheme.SKY_LA_2003 -> if (isActive) SkyLaColors.FocusTextGold else SkyLaColors.TextWhite
+                AppTheme.DIRECTV_90S -> if (isActive) RetroColors.TextWhite else RetroColors.TextBlack
             },
             fontSize = 13.sp,
             fontWeight = FontWeight.SemiBold,
@@ -494,7 +553,11 @@ private fun StatsListItemRow(
             Spacer(modifier = Modifier.width(8.dp))
             Text(
                 text = activeBadge,
-                color = if (isSky) SkyUkColors.FocusYellowTop else RetroColors.FocusGoldBright,
+                color = when (theme) {
+                    AppTheme.SKY_UK_2000S -> SkyUkColors.FocusYellowTop
+                    AppTheme.SKY_LA_2003 -> SkyLaColors.AmberGoldBright
+                    AppTheme.DIRECTV_90S -> RetroColors.FocusGoldBright
+                },
                 fontSize = 12.sp,
                 fontWeight = FontWeight.ExtraBold,
             )

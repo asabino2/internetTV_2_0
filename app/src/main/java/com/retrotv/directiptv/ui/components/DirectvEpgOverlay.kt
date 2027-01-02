@@ -21,12 +21,15 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.retrotv.directiptv.i18n.LocalAppStrings
@@ -37,6 +40,17 @@ import com.retrotv.directiptv.ui.theme.AppTheme
 import com.retrotv.directiptv.ui.theme.LocalAppTheme
 import com.retrotv.directiptv.ui.theme.RetroColors
 import com.retrotv.directiptv.ui.theme.SkyColorKeyDot
+import com.retrotv.directiptv.ui.theme.SkyLaActionCircleBadge
+import com.retrotv.directiptv.ui.theme.SkyLaArrowDir
+import com.retrotv.directiptv.ui.theme.SkyLaBackdrop
+import com.retrotv.directiptv.ui.theme.SkyLaBrandWatermark
+import com.retrotv.directiptv.ui.theme.SkyLaColors
+import com.retrotv.directiptv.ui.theme.SkyLaGoldRing
+import com.retrotv.directiptv.ui.theme.SkyLaMenuIconKind
+import com.retrotv.directiptv.ui.theme.SkyLaPanelBrush
+import com.retrotv.directiptv.ui.theme.SkyLaRatingCircle
+import com.retrotv.directiptv.ui.theme.SkyLaTopIconTile
+import com.retrotv.directiptv.ui.theme.SkyLaTriangle
 import com.retrotv.directiptv.ui.theme.SkyRoyalRowBrush
 import com.retrotv.directiptv.ui.theme.SkySelectBadge
 import com.retrotv.directiptv.ui.theme.SkyUkBackdrop
@@ -71,8 +85,50 @@ fun DirectvEpgOverlay(
     onMinus24Hours: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
-    if (LocalAppTheme.current == AppTheme.SKY_UK_2000S) {
-        SkyUkEpgOverlay(
+    when (LocalAppTheme.current) {
+        AppTheme.SKY_UK_2000S -> {
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                SkyUkEpgOverlay(
+                    channels = channels,
+                    epgData = epgData,
+                    nowMs = nowMs,
+                    windowStartMs = windowStartMs,
+                    focusedChannelIndex = focusedChannelIndex,
+                    focusedTimeCursorMs = focusedTimeCursorMs,
+                    activeChannelIndex = activeChannelIndex,
+                    onTuneChannel = onTuneChannel,
+                    onCellClick = onCellClick,
+                    onPageUp = onPageUp,
+                    onPageDown = onPageDown,
+                    onPlus24Hours = onPlus24Hours,
+                    onMinus24Hours = onMinus24Hours,
+                    modifier = modifier,
+                )
+            }
+            return
+        }
+        AppTheme.SKY_LA_2003 -> {
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                SkyLaEpgOverlay(
+                    channels = channels,
+                    epgData = epgData,
+                    nowMs = nowMs,
+                    windowStartMs = windowStartMs,
+                    focusedChannelIndex = focusedChannelIndex,
+                    focusedTimeCursorMs = focusedTimeCursorMs,
+                    activeChannelIndex = activeChannelIndex,
+                    onTuneChannel = onTuneChannel,
+                    onCellClick = onCellClick,
+                    modifier = modifier,
+                )
+            }
+            return
+        }
+        AppTheme.DIRECTV_90S -> Unit
+    }
+
+    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+        Directv90sEpgContent(
             channels = channels,
             epgData = epgData,
             nowMs = nowMs,
@@ -82,15 +138,24 @@ fun DirectvEpgOverlay(
             activeChannelIndex = activeChannelIndex,
             onTuneChannel = onTuneChannel,
             onCellClick = onCellClick,
-            onPageUp = onPageUp,
-            onPageDown = onPageDown,
-            onPlus24Hours = onPlus24Hours,
-            onMinus24Hours = onMinus24Hours,
             modifier = modifier,
         )
-        return
     }
+}
 
+@Composable
+private fun Directv90sEpgContent(
+    channels: List<Channel>,
+    epgData: EpgData,
+    nowMs: Long,
+    windowStartMs: Long,
+    focusedChannelIndex: Int,
+    focusedTimeCursorMs: Long,
+    activeChannelIndex: Int,
+    onTuneChannel: (Int) -> Unit,
+    onCellClick: (channelIdx: Int, programStartMs: Long) -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val strings = LocalAppStrings.current
     val locale = strings.language.locale
     val windowEndMs = windowStartMs + EPG_WINDOW_DURATION_MS
@@ -960,6 +1025,459 @@ private fun SkyUkEpgChannelRow(
                         .width(2.dp)
                         .fillMaxHeight()
                         .background(SkyUkColors.FocusYellowTop),
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Authentic 2003 SKY Latin America (OpenTV) "Guía de Programación" EPG screen.
+ * Built with the swirling sapphire OpenTV wave backdrop, rounded-square white-bordered icon header,
+ * dark-navy white-framed focus highlight with amber-gold ring, white rating circle, boxed clock,
+ * and amber circular legend badges.
+ */
+@Composable
+private fun SkyLaEpgOverlay(
+    channels: List<Channel>,
+    epgData: EpgData,
+    nowMs: Long,
+    windowStartMs: Long,
+    focusedChannelIndex: Int,
+    focusedTimeCursorMs: Long,
+    activeChannelIndex: Int,
+    onTuneChannel: (Int) -> Unit,
+    onCellClick: (channelIdx: Int, programStartMs: Long) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val strings = LocalAppStrings.current
+    val locale = strings.language.locale
+    val windowEndMs = windowStartMs + EPG_WINDOW_DURATION_MS
+    val safeChannelIdx = focusedChannelIndex.coerceIn(0, (channels.size - 1).coerceAtLeast(0))
+    val focusedChannel = channels.getOrNull(safeChannelIdx)
+    val focusedProgram = focusedChannel?.let { ch ->
+        findProgramAtCursor(epgData.getProgramsForChannel(ch), focusedTimeCursorMs)
+    }
+
+    val listState = rememberLazyListState()
+    LaunchedEffect(safeChannelIdx) {
+        if (channels.isNotEmpty()) {
+            val target = (safeChannelIdx - 3).coerceAtLeast(0)
+            listState.animateScrollToItem(target)
+        }
+    }
+
+    SkyLaBackdrop(modifier = modifier) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 28.dp, vertical = 16.dp),
+        ) {
+            // 1. TOP OPENTV HEADER + PROGRAM PREVIEW BOX
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    SkyLaTopIconTile(
+                        kind = SkyLaMenuIconKind.CHANNEL,
+                        active = true,
+                        size = 58.dp,
+                    )
+                    Column {
+                        Text(
+                            text = strings.epgTitle,
+                            color = SkyLaColors.TextWhite,
+                            fontSize = 24.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            maxLines = 1,
+                        )
+                        Spacer(modifier = Modifier.height(3.dp))
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .border(1.dp, SkyLaColors.FocusRowBorder)
+                                    .background(SkyLaColors.OsdNavyDark)
+                                    .padding(horizontal = 8.dp, vertical = 2.dp),
+                            ) {
+                                Text(
+                                    text = TimeFormatters.formatHourMinute(nowMs, locale),
+                                    color = SkyLaColors.TextWhite,
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                            }
+                            Text(
+                                text = TimeFormatters.formatDirectvDate(nowMs, locale),
+                                color = SkyLaColors.TextIceBlue,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        }
+                    }
+                }
+
+                // Right Focused Program Preview Card (Image 2 framed box aesthetic)
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .border(1.5.dp, SkyLaColors.OsdBevelLight)
+                        .background(SkyLaPanelBrush)
+                        .padding(horizontal = 14.dp, vertical = 9.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            if (focusedChannel != null) {
+                                Text(
+                                    text = "${focusedChannel.number}",
+                                    color = SkyLaColors.AmberGoldBright,
+                                    fontSize = 17.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                )
+                            }
+                            Text(
+                                text = focusedProgram?.title ?: focusedChannel?.name ?: strings.epgTitle,
+                                color = SkyLaColors.FocusTextGold,
+                                fontSize = 18.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = focusedProgram?.description?.takeIf { it.isNotBlank() } ?: strings.epgSelectPrompt,
+                            color = SkyLaColors.TextWhite,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    Column(horizontalAlignment = Alignment.End) {
+                        SkyLaRatingCircle(
+                            rating = focusedProgram?.rating?.takeIf { it.isNotBlank() } ?: strings.unrated,
+                            size = 32.dp,
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = focusedProgram?.let {
+                                "${TimeFormatters.formatHourMinute(it.startTimeMs, locale)}-${TimeFormatters.formatHourMinute(it.endTimeMs, locale)}"
+                            } ?: "",
+                            color = SkyLaColors.TextIceBlue,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            // 2. OPENTV DEEP NAVY TIME AXIS BAR
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(34.dp)
+                    .border(1.5.dp, SkyLaColors.OsdPanelBorder)
+                    .background(SkyLaColors.OsdNavyDark),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Row(
+                    modifier = Modifier
+                        .width(216.dp)
+                        .fillMaxHeight()
+                        .background(SkyLaColors.OsdNavyDeep)
+                        .padding(horizontal = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    SkyLaTriangle(SkyLaArrowDir.LEFT, size = 10.dp)
+                    Text(
+                        text = TimeFormatters.formatEpgDayHeader(windowStartMs, locale),
+                        color = SkyLaColors.AmberGoldBright,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        maxLines = 1,
+                    )
+                }
+
+                Row(modifier = Modifier.weight(1f)) {
+                    for (slot in 0 until EPG_VISIBLE_SLOTS) {
+                        val slotMs = windowStartMs + slot * EPG_SLOT_DURATION_MS
+                        Row(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight()
+                                .border(0.5.dp, SkyLaColors.OsdPanelBorder)
+                                .padding(horizontal = 8.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = TimeFormatters.formatHourMinute(slotMs, locale),
+                                color = SkyLaColors.TextWhite,
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.Bold,
+                            )
+                            if (slot == EPG_VISIBLE_SLOTS - 1) {
+                                SkyLaTriangle(SkyLaArrowDir.RIGHT, size = 10.dp)
+                            }
+                        }
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(5.dp))
+
+            // 3. CHANNEL × TIMELINE GRID
+            LazyColumn(
+                state = listState,
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .border(1.5.dp, SkyLaColors.OsdPanelBorder)
+                    .background(Color(0x99021A48))
+                    .padding(4.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                itemsIndexed(channels, key = { index, ch -> "${ch.id}_$index" }) { index, channel ->
+                    val isRowFocused = index == safeChannelIdx
+                    val isCurrentlyTuned = index == activeChannelIndex
+                    val rowPrograms = epgData.getProgramsInRange(channel, windowStartMs, windowEndMs)
+
+                    SkyLaEpgChannelRow(
+                        channel = channel,
+                        programs = rowPrograms,
+                        windowStartMs = windowStartMs,
+                        windowEndMs = windowEndMs,
+                        nowMs = nowMs,
+                        isRowFocused = isRowFocused,
+                        isCurrentlyTuned = isCurrentlyTuned,
+                        focusedProgram = if (isRowFocused) focusedProgram else null,
+                        noGuideText = strings.epgNoGuideInfo,
+                        onChannelClick = { onTuneChannel(index) },
+                        onProgramClick = { prog ->
+                            if (isRowFocused && prog == focusedProgram) {
+                                onTuneChannel(index)
+                            } else {
+                                onCellClick(index, prog.startTimeMs.coerceAtLeast(windowStartMs))
+                            }
+                        },
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(8.dp))
+
+            // 4. BOTTOM OPENTV FOOTER WITH AMBER CIRCULAR BADGES & WATERMARK
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(18.dp),
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(7.dp),
+                    ) {
+                        SkyLaGoldRing(size = 18.dp)
+                        Text(
+                            text = strings.epgLegendControls,
+                            color = SkyLaColors.TextWhite,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(7.dp),
+                    ) {
+                        SkyLaActionCircleBadge("?", size = 19.dp)
+                        Text(
+                            text = strings.epgLegendClose,
+                            color = SkyLaColors.FocusTextGold,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
+                }
+                SkyLaBrandWatermark()
+            }
+        }
+    }
+}
+
+@Composable
+private fun SkyLaEpgChannelRow(
+    channel: Channel,
+    programs: List<Program>,
+    windowStartMs: Long,
+    windowEndMs: Long,
+    nowMs: Long,
+    isRowFocused: Boolean,
+    isCurrentlyTuned: Boolean,
+    focusedProgram: Program?,
+    noGuideText: String,
+    onChannelClick: () -> Unit,
+    onProgramClick: (Program) -> Unit,
+) {
+    val windowSpan = (windowEndMs - windowStartMs).toFloat()
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(44.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        // Left Channel Stub
+        Row(
+            modifier = Modifier
+                .width(212.dp)
+                .fillMaxHeight()
+                .background(
+                    when {
+                        isRowFocused -> SkyLaColors.FocusRowBg
+                        isCurrentlyTuned -> Color(0xFF0A479C)
+                        else -> SkyLaColors.OsdNavySolid
+                    }
+                )
+                .border(
+                    width = if (isRowFocused) 2.dp else 1.dp,
+                    color = if (isRowFocused) SkyLaColors.FocusRowBorder else SkyLaColors.OsdPanelBorder,
+                )
+                .clickable { onChannelClick() }
+                .padding(horizontal = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            if (isRowFocused) {
+                SkyLaGoldRing(size = 14.dp)
+            }
+            Text(
+                text = channel.number.toString(),
+                color = if (isRowFocused || isCurrentlyTuned) SkyLaColors.AmberGoldBright else SkyLaColors.AmberGold,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.ExtraBold,
+                modifier = Modifier.width(38.dp),
+                maxLines = 1,
+            )
+            Text(
+                text = channel.name,
+                color = if (isRowFocused) SkyLaColors.FocusTextGold else SkyLaColors.TextIceBlue,
+                fontSize = 15.sp,
+                fontWeight = if (isRowFocused) FontWeight.ExtraBold else FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+        }
+
+        Spacer(modifier = Modifier.width(4.dp))
+
+        // Right Program Timeline
+        BoxWithConstraints(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxHeight()
+                .background(SkyLaColors.OsdNavyDeep),
+        ) {
+            val totalWidthDp = maxWidth
+
+            if (programs.isEmpty()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(if (isRowFocused) SkyLaColors.FocusRowBg else SkyLaColors.OsdPanelSurface)
+                        .border(
+                            width = if (isRowFocused) 2.dp else 1.dp,
+                            color = if (isRowFocused) SkyLaColors.FocusRowBorder else SkyLaColors.OsdPanelBorder,
+                        )
+                        .clickable { onChannelClick() }
+                        .padding(horizontal = 10.dp),
+                    contentAlignment = Alignment.CenterStart,
+                ) {
+                    Text(
+                        text = "${channel.name} — $noGuideText",
+                        color = if (isRowFocused) SkyLaColors.FocusTextGold else SkyLaColors.TextMutedBlue,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            } else {
+                programs.forEachIndexed { idx, program ->
+                    val clippedStart = program.startTimeMs.coerceIn(windowStartMs, windowEndMs)
+                    val clippedEnd = program.endTimeMs.coerceIn(windowStartMs, windowEndMs)
+                    if (clippedEnd <= clippedStart) return@forEachIndexed
+
+                    val startFraction = (clippedStart - windowStartMs) / windowSpan
+                    val widthFraction = (clippedEnd - clippedStart) / windowSpan
+                    val cellWidth = (totalWidthDp * widthFraction).coerceAtLeast(24.dp)
+
+                    val isCellFocused = isRowFocused && focusedProgram == program
+                    val startedBefore = program.startTimeMs < windowStartMs
+                    val endsAfter = program.endTimeMs > windowEndMs
+
+                    val cellBg = when {
+                        isCellFocused -> SkyLaColors.FocusRowBg
+                        idx % 2 == 0 -> Color(0xFF094294)
+                        else -> Color(0xFF06357D)
+                    }
+
+                    Box(
+                        modifier = Modifier
+                            .offset(x = totalWidthDp * startFraction)
+                            .width(cellWidth)
+                            .fillMaxHeight()
+                            .padding(end = 2.dp)
+                            .background(cellBg)
+                            .border(
+                                width = if (isCellFocused) 2.dp else 1.dp,
+                                color = if (isCellFocused) SkyLaColors.FocusRowBorder else SkyLaColors.OsdPanelBorder,
+                            )
+                            .clickable { onProgramClick(program) }
+                            .padding(horizontal = 8.dp),
+                        contentAlignment = Alignment.CenterStart,
+                    ) {
+                        val prefix = if (startedBefore) "◄ " else ""
+                        val suffix = if (endsAfter) " ►" else ""
+                        Text(
+                            text = "$prefix${program.title}$suffix",
+                            color = if (isCellFocused) SkyLaColors.FocusTextGold else SkyLaColors.TextWhite,
+                            fontSize = 15.sp,
+                            fontWeight = if (isCellFocused) FontWeight.ExtraBold else FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
+
+            if (nowMs in windowStartMs..windowEndMs) {
+                val nowFraction = (nowMs - windowStartMs) / windowSpan
+                Box(
+                    modifier = Modifier
+                        .offset(x = totalWidthDp * nowFraction)
+                        .width(2.dp)
+                        .fillMaxHeight()
+                        .background(SkyLaColors.AmberGoldBright),
                 )
             }
         }

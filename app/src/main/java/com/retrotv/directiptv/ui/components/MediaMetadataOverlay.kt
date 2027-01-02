@@ -23,6 +23,8 @@ import com.retrotv.directiptv.model.MediaTrackMetadata
 import com.retrotv.directiptv.ui.theme.AppTheme
 import com.retrotv.directiptv.ui.theme.LocalAppTheme
 import com.retrotv.directiptv.ui.theme.RetroColors
+import com.retrotv.directiptv.ui.theme.SkyLaColors
+import com.retrotv.directiptv.ui.theme.SkyLaOsdBrush
 import com.retrotv.directiptv.ui.theme.SkyRoyalBannerBrush
 import com.retrotv.directiptv.ui.theme.SkyUkColors
 import com.retrotv.directiptv.ui.theme.SkyWhiteStripBrush
@@ -39,7 +41,61 @@ fun MediaMetadataOverlay(
 ) {
     if (!metadata.hasDisplayableInfo()) return
     val strings = LocalAppStrings.current
-    val isSky = LocalAppTheme.current == AppTheme.SKY_UK_2000S
+    val theme = LocalAppTheme.current
+    val isSky = theme == AppTheme.SKY_UK_2000S
+
+    if (theme == AppTheme.SKY_LA_2003) {
+        Column(
+            modifier = modifier
+                .padding(start = 36.dp, top = 26.dp, bottom = 28.dp)
+                .widthIn(min = 320.dp, max = 560.dp)
+                .border(1.5.dp, SkyLaColors.OsdPanelBorder)
+                .background(SkyLaOsdBrush),
+        ) {
+            Row(
+                modifier = Modifier
+                    .background(SkyLaColors.OsdNavyDeep)
+                    .padding(horizontal = 12.dp, vertical = 5.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = "♪  ${strings.metadataNowPlayingHeader}",
+                    color = SkyLaColors.AmberGoldBright,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    letterSpacing = 0.6.sp,
+                )
+            }
+            Column(
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+            ) {
+                if (!metadata.title.isNullOrBlank()) {
+                    SkyLaMetadataLineRow(
+                        label = strings.metadataSongLabel,
+                        value = metadata.title,
+                        emphasize = true,
+                    )
+                }
+                if (!metadata.artist.isNullOrBlank()) {
+                    if (!metadata.title.isNullOrBlank()) Spacer(modifier = Modifier.height(3.dp))
+                    SkyLaMetadataLineRow(
+                        label = strings.metadataArtistLabel,
+                        value = metadata.artist,
+                    )
+                }
+                if (!metadata.album.isNullOrBlank()) {
+                    if (!metadata.title.isNullOrBlank() || !metadata.artist.isNullOrBlank()) {
+                        Spacer(modifier = Modifier.height(3.dp))
+                    }
+                    SkyLaMetadataLineRow(
+                        label = strings.metadataAlbumLabel,
+                        value = metadata.album,
+                    )
+                }
+            }
+        }
+        return
+    }
 
     if (isSky) {
         Column(
@@ -145,6 +201,31 @@ fun MediaMetadataOverlay(
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun SkyLaMetadataLineRow(
+    label: String,
+    value: String,
+    emphasize: Boolean = false,
+) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            text = "$label:",
+            color = SkyLaColors.AmberGold,
+            fontSize = 14.sp,
+            fontWeight = FontWeight.ExtraBold,
+        )
+        Spacer(modifier = Modifier.width(6.dp))
+        Text(
+            text = value,
+            color = if (emphasize) SkyLaColors.TextWhite else SkyLaColors.TextIceBlue,
+            fontSize = if (emphasize) 16.sp else 14.sp,
+            fontWeight = if (emphasize) FontWeight.ExtraBold else FontWeight.SemiBold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 

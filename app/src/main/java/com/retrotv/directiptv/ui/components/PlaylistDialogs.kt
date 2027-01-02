@@ -39,6 +39,9 @@ import com.retrotv.directiptv.model.XmltvSourceMode
 import com.retrotv.directiptv.ui.theme.AppTheme
 import com.retrotv.directiptv.ui.theme.LocalAppTheme
 import com.retrotv.directiptv.ui.theme.RetroColors
+import com.retrotv.directiptv.ui.theme.SkyLaColors
+import com.retrotv.directiptv.ui.theme.SkyLaOsdBrush
+import com.retrotv.directiptv.ui.theme.SkyLaPanelBrush
 import com.retrotv.directiptv.ui.theme.SkyRoyalRowBrush
 import com.retrotv.directiptv.ui.theme.SkyUkColors
 import com.retrotv.directiptv.ui.theme.SkyWhiteStripBrush
@@ -64,7 +67,9 @@ fun PlaylistManagerDialog(
     modifier: Modifier = Modifier,
 ) {
     val strings = LocalAppStrings.current
-    val isSky = LocalAppTheme.current == AppTheme.SKY_UK_2000S
+    val theme = LocalAppTheme.current
+    val isSky = theme == AppTheme.SKY_UK_2000S
+    val isSkyLa = theme == AppTheme.SKY_LA_2003
     val initialFocus = remember { FocusRequester() }
     val controlsEnabled = isActiveLayer && !isLoading
 
@@ -80,16 +85,18 @@ fun PlaylistManagerDialog(
         modifier = modifier
             .widthIn(min = 660.dp, max = 880.dp)
             .then(
-                if (isSky) {
-                    Modifier
+                when (theme) {
+                    AppTheme.SKY_UK_2000S -> Modifier
                         .border(2.dp, Color.White)
                         .background(
                             Brush.verticalGradient(
                                 colors = listOf(SkyUkColors.BackdropMid, SkyUkColors.BackdropGlow)
                             )
                         )
-                } else {
-                    Modifier
+                    AppTheme.SKY_LA_2003 -> Modifier
+                        .border(1.5.dp, SkyLaColors.OsdBevelLight)
+                        .background(SkyLaOsdBrush)
+                    AppTheme.DIRECTV_90S -> Modifier
                         .background(RetroColors.PanelGrey)
                         .directvRaisedBevel(thickness = 3.dp)
                         .padding(4.dp)
@@ -101,8 +108,8 @@ fun PlaylistManagerDialog(
             modifier = Modifier
                 .fillMaxWidth()
                 .then(
-                    if (isSky) {
-                        Modifier.background(
+                    when (theme) {
+                        AppTheme.SKY_UK_2000S -> Modifier.background(
                             Brush.horizontalGradient(
                                 colors = listOf(
                                     SkyUkColors.HeaderBlueLeft,
@@ -111,8 +118,8 @@ fun PlaylistManagerDialog(
                                 )
                             )
                         )
-                    } else {
-                        Modifier.background(RetroColors.DirectvNavy)
+                        AppTheme.SKY_LA_2003 -> Modifier.background(SkyLaColors.OsdNavyDeep)
+                        AppTheme.DIRECTV_90S -> Modifier.background(RetroColors.DirectvNavy)
                     }
                 )
                 .padding(horizontal = 16.dp, vertical = 10.dp),
@@ -122,24 +129,32 @@ fun PlaylistManagerDialog(
             Text(
                 text = if (isSky) "${strings.playlistManagerTitle.uppercase()} (${profiles.size})"
                 else "${strings.playlistManagerTitle} (${profiles.size})",
-                color = if (isSky) SkyUkColors.TextWhite else RetroColors.TextWhite,
+                color = when (theme) {
+                    AppTheme.SKY_UK_2000S -> SkyUkColors.TextWhite
+                    AppTheme.SKY_LA_2003 -> SkyLaColors.AmberGoldBright
+                    AppTheme.DIRECTV_90S -> RetroColors.TextWhite
+                },
                 fontSize = 19.sp,
                 fontWeight = FontWeight.ExtraBold,
             )
             Text(
                 text = strings.backCloseShort,
-                color = if (isSky) SkyUkColors.FocusYellowTop else RetroColors.FocusGoldBright,
+                color = when (theme) {
+                    AppTheme.SKY_UK_2000S -> SkyUkColors.FocusYellowTop
+                    AppTheme.SKY_LA_2003 -> SkyLaColors.FocusTextGold
+                    AppTheme.DIRECTV_90S -> RetroColors.FocusGoldBright
+                },
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier.clickable(enabled = controlsEnabled) { onDismiss() },
             )
         }
-        if (isSky) {
+        if (isSky || isSkyLa) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(2.dp)
-                    .background(Color.White),
+                    .height(if (isSky) 2.dp else 1.dp)
+                    .background(if (isSky) Color.White else SkyLaColors.OsdPanelBorder),
             )
         }
 
@@ -150,7 +165,11 @@ fun PlaylistManagerDialog(
         ) {
             Text(
                 text = strings.playlistManagerSubtitle,
-                color = if (isSky) SkyUkColors.TextNavy else RetroColors.TextDark,
+                color = when (theme) {
+                    AppTheme.SKY_UK_2000S -> SkyUkColors.TextNavy
+                    AppTheme.SKY_LA_2003 -> SkyLaColors.TextIceBlue
+                    AppTheme.DIRECTV_90S -> RetroColors.TextDark
+                },
                 fontSize = 14.sp,
                 fontWeight = if (isSky) FontWeight.Bold else FontWeight.SemiBold,
             )
@@ -163,12 +182,14 @@ fun PlaylistManagerDialog(
                     .fillMaxWidth()
                     .heightIn(min = 120.dp, max = 360.dp)
                     .then(
-                        if (isSky) {
-                            Modifier
+                        when (theme) {
+                            AppTheme.SKY_UK_2000S -> Modifier
                                 .border(1.5.dp, Color.White)
                                 .background(SkyUkColors.RoyalBlueDark)
-                        } else {
-                            Modifier
+                            AppTheme.SKY_LA_2003 -> Modifier
+                                .border(1.dp, SkyLaColors.OsdPanelBorder)
+                                .background(SkyLaColors.OsdNavyDeep)
+                            AppTheme.DIRECTV_90S -> Modifier
                                 .background(Color(0xFF6B737E))
                                 .directvSunkenBevel(thickness = 2.dp)
                         }
@@ -267,17 +288,23 @@ private fun PlaylistProfileRow(
         XmltvSourceMode.FILE -> "XMLTV: ${profile.xmltvFileName.ifBlank { profile.xmltvFileUri.ifBlank { "—" } }}"
     }
 
-    val isSky = LocalAppTheme.current == AppTheme.SKY_UK_2000S
+    val theme = LocalAppTheme.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .then(
-                if (isSky) {
-                    Modifier
+                when (theme) {
+                    AppTheme.SKY_UK_2000S -> Modifier
                         .background(if (isActive) SkyWhiteStripBrush else SkyRoyalRowBrush)
                         .border(1.5.dp, if (isActive) SkyUkColors.FocusYellowMid else Color.White)
-                } else {
-                    Modifier
+                    AppTheme.SKY_LA_2003 -> (
+                        if (isActive) Modifier.background(SkyLaColors.FocusRowBg)
+                        else Modifier.background(SkyLaPanelBrush)
+                    ).border(
+                        width = if (isActive) 1.5.dp else 1.dp,
+                        color = if (isActive) SkyLaColors.FocusRowBorder else SkyLaColors.OsdPanelBorder,
+                    )
+                    AppTheme.DIRECTV_90S -> Modifier
                         .background(if (isActive) Color(0xFFC5D5E8) else Color(0xFFB3BBC6))
                         .directvRaisedBevel(thickness = 1.5.dp)
                 }
@@ -293,10 +320,10 @@ private fun PlaylistProfileRow(
             ) {
                 Text(
                     text = displayTitle,
-                    color = if (isSky) {
-                        if (isActive) SkyUkColors.BannerHeaderText else SkyUkColors.TextWhite
-                    } else {
-                        RetroColors.TextBlack
+                    color = when (theme) {
+                        AppTheme.SKY_UK_2000S -> if (isActive) SkyUkColors.BannerHeaderText else SkyUkColors.TextWhite
+                        AppTheme.SKY_LA_2003 -> if (isActive) SkyLaColors.FocusTextGold else SkyLaColors.TextWhite
+                        AppTheme.DIRECTV_90S -> RetroColors.TextBlack
                     },
                     fontSize = 16.sp,
                     fontWeight = FontWeight.ExtraBold,
@@ -306,12 +333,22 @@ private fun PlaylistProfileRow(
                 if (isActive) {
                     Box(
                         modifier = Modifier
-                            .background(if (isSky) SkyUkColors.RoyalBlue else RetroColors.DirectvNavy)
+                            .background(
+                                when (theme) {
+                                    AppTheme.SKY_UK_2000S -> SkyUkColors.RoyalBlue
+                                    AppTheme.SKY_LA_2003 -> Color(0xFF0A4CA8)
+                                    AppTheme.DIRECTV_90S -> RetroColors.DirectvNavy
+                                }
+                            )
                             .padding(horizontal = 7.dp, vertical = 2.dp),
                     ) {
                         Text(
                             text = strings.activeBadge,
-                            color = if (isSky) SkyUkColors.FocusYellowTop else RetroColors.FocusGoldBright,
+                            color = when (theme) {
+                                AppTheme.SKY_UK_2000S -> SkyUkColors.FocusYellowTop
+                                AppTheme.SKY_LA_2003 -> SkyLaColors.AmberGoldBright
+                                AppTheme.DIRECTV_90S -> RetroColors.FocusGoldBright
+                            },
                             fontSize = 11.sp,
                             fontWeight = FontWeight.ExtraBold,
                         )
@@ -321,10 +358,10 @@ private fun PlaylistProfileRow(
             Spacer(modifier = Modifier.height(2.dp))
             Text(
                 text = m3uSummary,
-                color = if (isSky) {
-                    if (isActive) SkyUkColors.FocusTextDark else SkyUkColors.TextIceBlue
-                } else {
-                    RetroColors.DirectvNavyDark
+                color = when (theme) {
+                    AppTheme.SKY_UK_2000S -> if (isActive) SkyUkColors.FocusTextDark else SkyUkColors.TextIceBlue
+                    AppTheme.SKY_LA_2003 -> SkyLaColors.TextIceBlue
+                    AppTheme.DIRECTV_90S -> RetroColors.DirectvNavyDark
                 },
                 fontSize = 12.sp,
                 fontWeight = FontWeight.SemiBold,
@@ -333,10 +370,10 @@ private fun PlaylistProfileRow(
             )
             Text(
                 text = xmltvSummary,
-                color = if (isSky) {
-                    if (isActive) SkyUkColors.BannerTimeText else Color(0xCCBCE2FF)
-                } else {
-                    RetroColors.TextDark
+                color = when (theme) {
+                    AppTheme.SKY_UK_2000S -> if (isActive) SkyUkColors.BannerTimeText else Color(0xCCBCE2FF)
+                    AppTheme.SKY_LA_2003 -> SkyLaColors.TextMutedBlue
+                    AppTheme.DIRECTV_90S -> RetroColors.TextDark
                 },
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Medium,
@@ -392,7 +429,12 @@ fun PlaylistEditorDialog(
     modifier: Modifier = Modifier,
 ) {
     val strings = LocalAppStrings.current
-    val isSky = LocalAppTheme.current == AppTheme.SKY_UK_2000S
+    val theme = LocalAppTheme.current
+    val isSky = theme == AppTheme.SKY_UK_2000S
+    val isSkyLa = theme == AppTheme.SKY_LA_2003
+    val labelPrimaryColor = if (isSkyLa) SkyLaColors.TextWhite else RetroColors.TextBlack
+    val labelSecondaryColor = if (isSkyLa) SkyLaColors.TextIceBlue else RetroColors.TextDark
+    val hintTextColor = if (isSkyLa) SkyLaColors.TextIceBlue else RetroColors.DirectvNavyDark
     val initialFocus = remember { FocusRequester() }
 
     LaunchedEffect(Unit) {
@@ -404,16 +446,18 @@ fun PlaylistEditorDialog(
         modifier = modifier
             .widthIn(min = 680.dp, max = 900.dp)
             .then(
-                if (isSky) {
-                    Modifier
+                when (theme) {
+                    AppTheme.SKY_UK_2000S -> Modifier
                         .border(2.dp, Color.White)
                         .background(
                             Brush.verticalGradient(
                                 colors = listOf(SkyUkColors.BackdropMid, SkyUkColors.BackdropGlow)
                             )
                         )
-                } else {
-                    Modifier
+                    AppTheme.SKY_LA_2003 -> Modifier
+                        .border(1.5.dp, SkyLaColors.OsdBevelLight)
+                        .background(SkyLaOsdBrush)
+                    AppTheme.DIRECTV_90S -> Modifier
                         .background(RetroColors.PanelGrey)
                         .directvRaisedBevel(thickness = 3.dp)
                         .padding(4.dp)
@@ -425,8 +469,8 @@ fun PlaylistEditorDialog(
             modifier = Modifier
                 .fillMaxWidth()
                 .then(
-                    if (isSky) {
-                        Modifier.background(
+                    when (theme) {
+                        AppTheme.SKY_UK_2000S -> Modifier.background(
                             Brush.horizontalGradient(
                                 colors = listOf(
                                     SkyUkColors.HeaderBlueLeft,
@@ -435,8 +479,8 @@ fun PlaylistEditorDialog(
                                 )
                             )
                         )
-                    } else {
-                        Modifier.background(RetroColors.DirectvNavy)
+                        AppTheme.SKY_LA_2003 -> Modifier.background(SkyLaColors.OsdNavyDeep)
+                        AppTheme.DIRECTV_90S -> Modifier.background(RetroColors.DirectvNavy)
                     }
                 )
                 .padding(horizontal = 16.dp, vertical = 10.dp),
@@ -445,24 +489,32 @@ fun PlaylistEditorDialog(
         ) {
             Text(
                 text = if (isCreatingNew) strings.playlistEditorCreateTitle else strings.playlistEditorEditTitle,
-                color = if (isSky) SkyUkColors.TextWhite else RetroColors.TextWhite,
+                color = when (theme) {
+                    AppTheme.SKY_UK_2000S -> SkyUkColors.TextWhite
+                    AppTheme.SKY_LA_2003 -> SkyLaColors.AmberGoldBright
+                    AppTheme.DIRECTV_90S -> RetroColors.TextWhite
+                },
                 fontSize = 19.sp,
                 fontWeight = FontWeight.ExtraBold,
             )
             Text(
                 text = strings.backCloseShort,
-                color = if (isSky) SkyUkColors.FocusYellowTop else RetroColors.FocusGoldBright,
+                color = when (theme) {
+                    AppTheme.SKY_UK_2000S -> SkyUkColors.FocusYellowTop
+                    AppTheme.SKY_LA_2003 -> SkyLaColors.FocusTextGold
+                    AppTheme.DIRECTV_90S -> RetroColors.FocusGoldBright
+                },
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier.clickable { onCancel() },
             )
         }
-        if (isSky) {
+        if (isSky || isSkyLa) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(2.dp)
-                    .background(Color.White),
+                    .height(if (isSky) 2.dp else 1.dp)
+                    .background(if (isSky) Color.White else SkyLaColors.OsdPanelBorder),
             )
         }
 
@@ -511,7 +563,7 @@ fun PlaylistEditorDialog(
                     M3uSourceMode.URL -> {
                         Text(
                             text = strings.m3uUrlLabel,
-                            color = RetroColors.TextBlack,
+                            color = labelPrimaryColor,
                             fontSize = 13.sp,
                             fontWeight = FontWeight.Bold,
                         )
@@ -530,7 +582,7 @@ fun PlaylistEditorDialog(
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     text = strings.urlUsernameLabel,
-                                    color = RetroColors.TextDark,
+                                    color = labelSecondaryColor,
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.Bold,
                                 )
@@ -544,7 +596,7 @@ fun PlaylistEditorDialog(
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     text = strings.urlPasswordLabel,
-                                    color = RetroColors.TextDark,
+                                    color = labelSecondaryColor,
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.Bold,
                                 )
@@ -573,7 +625,7 @@ fun PlaylistEditorDialog(
                                 text = profile.m3uFileName.ifBlank {
                                     profile.m3uFileUri.ifBlank { strings.noFileSelected }
                                 },
-                                color = RetroColors.DirectvNavyDark,
+                                color = hintTextColor,
                                 fontSize = 13.sp,
                                 fontWeight = FontWeight.Bold,
                                 maxLines = 1,
@@ -584,7 +636,7 @@ fun PlaylistEditorDialog(
                         Spacer(modifier = Modifier.height(6.dp))
                         Text(
                             text = strings.manualPathLabel,
-                            color = RetroColors.TextDark,
+                            color = labelSecondaryColor,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.SemiBold,
                         )
@@ -599,7 +651,7 @@ fun PlaylistEditorDialog(
                     M3uSourceMode.DEMO -> {
                         Text(
                             text = strings.demoModeDescription,
-                            color = RetroColors.DirectvNavyDark,
+                            color = hintTextColor,
                             fontSize = 13.sp,
                             fontWeight = FontWeight.SemiBold,
                         )
@@ -633,7 +685,7 @@ fun PlaylistEditorDialog(
                     XmltvSourceMode.DUMMY -> {
                         Text(
                             text = strings.dummyXmltvDescription,
-                            color = RetroColors.DirectvNavyDark,
+                            color = hintTextColor,
                             fontSize = 13.sp,
                             fontWeight = FontWeight.SemiBold,
                         )
@@ -642,7 +694,7 @@ fun PlaylistEditorDialog(
                     XmltvSourceMode.URL -> {
                         Text(
                             text = strings.xmltvUrlLabel,
-                            color = RetroColors.TextBlack,
+                            color = labelPrimaryColor,
                             fontSize = 13.sp,
                             fontWeight = FontWeight.Bold,
                         )
@@ -661,7 +713,7 @@ fun PlaylistEditorDialog(
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     text = strings.urlUsernameLabel,
-                                    color = RetroColors.TextDark,
+                                    color = labelSecondaryColor,
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.Bold,
                                 )
@@ -675,7 +727,7 @@ fun PlaylistEditorDialog(
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     text = strings.urlPasswordLabel,
-                                    color = RetroColors.TextDark,
+                                    color = labelSecondaryColor,
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.Bold,
                                 )
@@ -704,7 +756,7 @@ fun PlaylistEditorDialog(
                                 text = profile.xmltvFileName.ifBlank {
                                     profile.xmltvFileUri.ifBlank { strings.noXmltvFileSelected }
                                 },
-                                color = RetroColors.DirectvNavyDark,
+                                color = hintTextColor,
                                 fontSize = 13.sp,
                                 fontWeight = FontWeight.Bold,
                                 maxLines = 1,
@@ -715,7 +767,7 @@ fun PlaylistEditorDialog(
                         Spacer(modifier = Modifier.height(6.dp))
                         Text(
                             text = strings.manualXmltvPathLabel,
-                            color = RetroColors.TextDark,
+                            color = labelSecondaryColor,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.SemiBold,
                         )
@@ -750,7 +802,7 @@ fun PlaylistEditorDialog(
                     } else {
                         strings.missingEpgDummyHint
                     },
-                    color = RetroColors.DirectvNavyDark,
+                    color = hintTextColor,
                     fontSize = 13.sp,
                     fontWeight = FontWeight.SemiBold,
                 )
@@ -780,10 +832,10 @@ fun PlaylistEditorDialog(
             modifier = Modifier
                 .fillMaxWidth()
                 .then(
-                    if (isSky) {
-                        Modifier.background(SkyUkColors.HeaderBlueLeft)
-                    } else {
-                        Modifier
+                    when (theme) {
+                        AppTheme.SKY_UK_2000S -> Modifier.background(SkyUkColors.HeaderBlueLeft)
+                        AppTheme.SKY_LA_2003 -> Modifier.background(SkyLaColors.OsdNavyDeep)
+                        AppTheme.DIRECTV_90S -> Modifier
                             .background(RetroColors.PanelGreyDark)
                             .directvRaisedBevel(thickness = 1.5.dp)
                     }

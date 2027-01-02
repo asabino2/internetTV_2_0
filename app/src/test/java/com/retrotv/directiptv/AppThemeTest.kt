@@ -15,19 +15,23 @@ class AppThemeTest {
 
     @Test
     fun resolvesKnownThemesAndDefaultsToDirectv90s() {
-        assertEquals(2, AppTheme.entries.size)
+        assertEquals(3, AppTheme.entries.size)
         assertEquals(AppTheme.DIRECTV_90S, AppTheme.fromId(null))
         assertEquals(AppTheme.DIRECTV_90S, AppTheme.fromId(""))
         assertEquals(AppTheme.DIRECTV_90S, AppTheme.fromId("unknown_theme"))
         assertEquals(AppTheme.DIRECTV_90S, AppTheme.fromId("directv_90s"))
         assertEquals(AppTheme.SKY_UK_2000S, AppTheme.fromId("sky_uk_2000s"))
         assertEquals(AppTheme.SKY_UK_2000S, AppTheme.fromId("SKY_UK_2000S"))
+        assertEquals(AppTheme.SKY_LA_2003, AppTheme.fromId("sky_la_2003"))
+        assertEquals(AppTheme.SKY_LA_2003, AppTheme.fromId("SKY_LA_2003"))
         assertEquals("DIRECTV 90s", AppTheme.DIRECTV_90S.displayName)
         assertEquals("SKY UK 2000s", AppTheme.SKY_UK_2000S.displayName)
+        assertEquals("SKY Latin America 2003 (OpenTV)", AppTheme.SKY_LA_2003.displayName)
     }
 
     @Test
-    fun allTenLanguagesProvideThemeAndSkyStrings() {
+    fun allTwelveLanguagesProvideThemeAndSkyStrings() {
+        assertEquals(12, AppLanguage.entries.size)
         AppLanguage.entries.forEach { lang ->
             val s = AppStringsProvider.forLanguage(lang)
             assertTrue("themeBtnPrefix blank for ${lang.code}", s.themeBtnPrefix.isNotBlank())
@@ -35,6 +39,8 @@ class AppThemeTest {
             assertTrue("skyBannerNowLabel blank for ${lang.code}", s.skyBannerNowLabel.isNotBlank())
             assertTrue("skyEpgTodayLabel blank for ${lang.code}", s.skyEpgTodayLabel.isNotBlank())
             assertTrue("skyEpgChoosePrompt blank for ${lang.code}", s.skyEpgChoosePrompt.isNotBlank())
+            assertTrue("skyLaSynopsisLabel blank for ${lang.code}", s.skyLaSynopsisLabel.isNotBlank())
+            assertTrue("skyLaHelpLabel blank for ${lang.code}", s.skyLaHelpLabel.isNotBlank())
         }
     }
 

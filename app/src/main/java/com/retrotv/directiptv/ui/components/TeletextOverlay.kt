@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -32,9 +33,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.retrotv.directiptv.i18n.AppStrings
@@ -47,6 +50,8 @@ import com.retrotv.directiptv.teletext.TeletextZoomMode
 import com.retrotv.directiptv.ui.theme.AppTheme
 import com.retrotv.directiptv.ui.theme.LocalAppTheme
 import com.retrotv.directiptv.ui.theme.RetroColors
+import com.retrotv.directiptv.ui.theme.SkyLaColors
+import com.retrotv.directiptv.ui.theme.SkyLaOsdBrush
 import com.retrotv.directiptv.ui.theme.SkyRoyalRowBrush
 import com.retrotv.directiptv.ui.theme.SkyUkColors
 import com.retrotv.directiptv.ui.theme.SkyYellowHighlightBrush
@@ -106,11 +111,12 @@ fun TeletextFullscreenOverlay(
         Color(0xFF000000)
     }
 
-    Box(
-        modifier = modifier
-            .fillMaxSize()
-            .background(backdropColor),
-    ) {
+    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+        Box(
+            modifier = modifier
+                .fillMaxSize()
+                .background(backdropColor),
+        ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -153,6 +159,7 @@ fun TeletextFullscreenOverlay(
                 modifier = Modifier.align(Alignment.Center),
             )
         }
+    }
     }
 }
 
@@ -476,18 +483,20 @@ private fun TeletextControlBar(
     val actions = TeletextToolbarAction.entries
     val safeFocus = focusedIndex.coerceIn(0, actions.lastIndex)
     val links = snapshot.currentPage?.fastextLinks ?: listOf(null, null, null, null)
-    val isSky = LocalAppTheme.current == AppTheme.SKY_UK_2000S
+    val theme = LocalAppTheme.current
 
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .then(
-                if (isSky) {
-                    Modifier
+                when (theme) {
+                    AppTheme.SKY_UK_2000S -> Modifier
                         .border(1.5.dp, Color.White)
                         .background(SkyUkColors.HeaderBlueLeft)
-                } else {
-                    Modifier
+                    AppTheme.SKY_LA_2003 -> Modifier
+                        .border(1.5.dp, SkyLaColors.OsdPanelBorder)
+                        .background(SkyLaOsdBrush)
+                    AppTheme.DIRECTV_90S -> Modifier
                         .background(Color(0xEE101620))
                         .directvRaisedBevel(thickness = 1.5.dp)
                 }
@@ -609,31 +618,49 @@ private fun TeletextBarButton(
     dotColor: Color? = null,
     onClick: () -> Unit,
 ) {
-    val isSky = LocalAppTheme.current == AppTheme.SKY_UK_2000S
-    val bg = if (isSky) {
-        when {
+    val theme = LocalAppTheme.current
+    val bg = when (theme) {
+        AppTheme.SKY_UK_2000S -> when {
             focused -> SkyUkColors.FocusYellowMid
             active -> SkyUkColors.HeaderBlueMid
             else -> SkyUkColors.RoyalBlue
         }
-    } else {
-        when {
+        AppTheme.SKY_LA_2003 -> when {
+            focused -> SkyLaColors.FocusRowBg
+            active -> Color(0xFF0A4CA8)
+            else -> SkyLaColors.OsdNavyDark
+        }
+        AppTheme.DIRECTV_90S -> when {
             focused -> RetroColors.FocusGold
             active -> Color(0xFF28558F)
             else -> Color(0xFF242E3D)
         }
     }
     val fg = when {
-        focused -> if (isSky) SkyUkColors.FocusTextDark else Color(0xFF0A0D12)
+        focused -> when (theme) {
+            AppTheme.SKY_UK_2000S -> SkyUkColors.FocusTextDark
+            AppTheme.SKY_LA_2003 -> SkyLaColors.FocusTextGold
+            AppTheme.DIRECTV_90S -> Color(0xFF0A0D12)
+        }
         else -> Color(0xFFF0F4FA)
     }
 
     Row(
         modifier = Modifier
             .then(
-                if (focused) Modifier.border(2.dp, if (isSky) Color.White else RetroColors.FocusGoldBright)
-                else if (isSky) Modifier.border(1.dp, Color(0x99FFFFFF))
-                else Modifier
+                when {
+                    focused -> Modifier.border(
+                        2.dp,
+                        when (theme) {
+                            AppTheme.SKY_UK_2000S -> Color.White
+                            AppTheme.SKY_LA_2003 -> SkyLaColors.FocusRowBorder
+                            AppTheme.DIRECTV_90S -> RetroColors.FocusGoldBright
+                        }
+                    )
+                    theme == AppTheme.SKY_UK_2000S -> Modifier.border(1.dp, Color(0x99FFFFFF))
+                    theme == AppTheme.SKY_LA_2003 -> Modifier.border(1.dp, SkyLaColors.OsdPanelBorder)
+                    else -> Modifier
+                }
             )
             .background(bg)
             .clickable { onClick() }
@@ -675,19 +702,22 @@ private fun TeletextKeypadPopup(
 ) {
     val labels = listOf("1", "2", "3", "4", "5", "6", "7", "8", "9", "CLR", "0", "✕")
     val safeFocus = focusedKeyIndex.coerceIn(0, 11)
-    val isSky = LocalAppTheme.current == AppTheme.SKY_UK_2000S
+    val theme = LocalAppTheme.current
 
     Column(
         modifier = modifier
             .width(280.dp)
             .then(
-                if (isSky) {
-                    Modifier
+                when (theme) {
+                    AppTheme.SKY_UK_2000S -> Modifier
                         .border(2.dp, Color.White)
                         .background(SkyUkColors.BackdropMid)
                         .padding(5.dp)
-                } else {
-                    Modifier
+                    AppTheme.SKY_LA_2003 -> Modifier
+                        .border(1.5.dp, SkyLaColors.OsdBevelLight)
+                        .background(SkyLaOsdBrush)
+                        .padding(5.dp)
+                    AppTheme.DIRECTV_90S -> Modifier
                         .background(RetroColors.PanelGrey)
                         .directvRaisedBevel(thickness = 2.5.dp)
                         .padding(5.dp)
@@ -698,12 +728,22 @@ private fun TeletextKeypadPopup(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(if (isSky) SkyUkColors.HeaderBlueLeft else RetroColors.DirectvNavy)
+                .background(
+                    when (theme) {
+                        AppTheme.SKY_UK_2000S -> SkyUkColors.HeaderBlueLeft
+                        AppTheme.SKY_LA_2003 -> SkyLaColors.OsdNavyDeep
+                        AppTheme.DIRECTV_90S -> RetroColors.DirectvNavy
+                    }
+                )
                 .padding(horizontal = 12.dp, vertical = 7.dp),
         ) {
             Text(
                 text = strings.teletextKeypadTitle,
-                color = if (isSky) SkyUkColors.FocusYellowTop else RetroColors.FocusGoldBright,
+                color = when (theme) {
+                    AppTheme.SKY_UK_2000S -> SkyUkColors.FocusYellowTop
+                    AppTheme.SKY_LA_2003 -> SkyLaColors.AmberGoldBright
+                    AppTheme.DIRECTV_90S -> RetroColors.FocusGoldBright
+                },
                 fontSize = 15.sp,
                 fontWeight = FontWeight.ExtraBold,
             )
@@ -752,12 +792,17 @@ private fun TeletextKeypadPopup(
                             .weight(1f)
                             .height(44.dp)
                             .then(
-                                if (isSky) {
-                                    Modifier
+                                when (theme) {
+                                    AppTheme.SKY_UK_2000S -> Modifier
                                         .background(if (focused) SkyYellowHighlightBrush else SkyRoyalRowBrush)
                                         .border(if (focused) 2.dp else 1.dp, Color.White)
-                                } else {
-                                    Modifier
+                                    AppTheme.SKY_LA_2003 -> Modifier
+                                        .background(if (focused) SkyLaColors.FocusRowBg else SkyLaColors.OsdNavyDark)
+                                        .border(
+                                            if (focused) 2.dp else 1.dp,
+                                            if (focused) SkyLaColors.FocusRowBorder else SkyLaColors.OsdPanelBorder,
+                                        )
+                                    AppTheme.DIRECTV_90S -> Modifier
                                         .then(if (focused) Modifier.border(2.dp, RetroColors.FocusGoldBright) else Modifier)
                                         .background(if (focused) RetroColors.FocusGold else RetroColors.DirectvNavy)
                                         .directvRaisedBevel(thickness = 1.5.dp)
@@ -775,7 +820,9 @@ private fun TeletextKeypadPopup(
                     ) {
                         Text(
                             text = labels[idx],
-                            color = if (focused) Color(0xFF0A0D12) else Color.White,
+                            color = if (focused) {
+                                if (theme == AppTheme.SKY_LA_2003) SkyLaColors.FocusTextGold else Color(0xFF0A0D12)
+                            } else Color.White,
                             fontSize = 18.sp,
                             fontWeight = FontWeight.ExtraBold,
                         )

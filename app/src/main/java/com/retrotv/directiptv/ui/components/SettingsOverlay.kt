@@ -57,6 +57,17 @@ import com.retrotv.directiptv.model.XmltvSourceMode
 import com.retrotv.directiptv.ui.theme.AppTheme
 import com.retrotv.directiptv.ui.theme.LocalAppTheme
 import com.retrotv.directiptv.ui.theme.RetroColors
+import com.retrotv.directiptv.ui.theme.SkyLaActionCircleBadge
+import com.retrotv.directiptv.ui.theme.SkyLaArrowDir
+import com.retrotv.directiptv.ui.theme.SkyLaBackdrop
+import com.retrotv.directiptv.ui.theme.SkyLaBrandWatermark
+import com.retrotv.directiptv.ui.theme.SkyLaColors
+import com.retrotv.directiptv.ui.theme.SkyLaGoldRing
+import com.retrotv.directiptv.ui.theme.SkyLaMenuIconKind
+import com.retrotv.directiptv.ui.theme.SkyLaOsdBrush
+import com.retrotv.directiptv.ui.theme.SkyLaPanelBrush
+import com.retrotv.directiptv.ui.theme.SkyLaTopIconTile
+import com.retrotv.directiptv.ui.theme.SkyLaTriangle
 import com.retrotv.directiptv.ui.theme.SkyRoyalRowBrush
 import com.retrotv.directiptv.ui.theme.SkySelectBadge
 import com.retrotv.directiptv.ui.theme.SkyUkBackdrop
@@ -145,32 +156,62 @@ fun SettingsOverlay(
         XmltvSourceMode.FILE -> config.xmltvFileName.ifBlank { config.xmltvFileUri.ifBlank { strings.noXmltvFileSelected } }
     }
 
-    if (activeTheme == AppTheme.SKY_UK_2000S) {
-        SkyUkSettingsOverlay(
-            config = config,
-            activeName = activeName,
-            m3uModeLabel = m3uModeLabel,
-            m3uDetailValue = m3uDetailValue,
-            xmltvModeLabel = xmltvModeLabel,
-            xmltvDetailValue = xmltvDetailValue,
-            activeLanguage = activeLanguage,
-            activeTheme = activeTheme,
-            controlsEnabled = controlsEnabled,
-            isLoading = isLoading,
-            statusMessage = statusMessage,
-            errorMessage = errorMessage,
-            canDismiss = canDismiss,
-            canReload = canReload,
-            primaryFocusRequester = primaryFocusRequester,
-            onLoadDemo = onLoadDemo,
-            onReloadList = onReloadList,
-            onOpenPlaylistManager = onOpenPlaylistManager,
-            onOpenLanguageSelector = onOpenLanguageSelector,
-            onOpenThemeSelector = onOpenThemeSelector,
-            onDismiss = onDismiss,
-            modifier = modifier,
-        )
-        return
+    when (activeTheme) {
+        AppTheme.SKY_UK_2000S -> {
+            SkyUkSettingsOverlay(
+                config = config,
+                activeName = activeName,
+                m3uModeLabel = m3uModeLabel,
+                m3uDetailValue = m3uDetailValue,
+                xmltvModeLabel = xmltvModeLabel,
+                xmltvDetailValue = xmltvDetailValue,
+                activeLanguage = activeLanguage,
+                activeTheme = activeTheme,
+                controlsEnabled = controlsEnabled,
+                isLoading = isLoading,
+                statusMessage = statusMessage,
+                errorMessage = errorMessage,
+                canDismiss = canDismiss,
+                canReload = canReload,
+                primaryFocusRequester = primaryFocusRequester,
+                onLoadDemo = onLoadDemo,
+                onReloadList = onReloadList,
+                onOpenPlaylistManager = onOpenPlaylistManager,
+                onOpenLanguageSelector = onOpenLanguageSelector,
+                onOpenThemeSelector = onOpenThemeSelector,
+                onDismiss = onDismiss,
+                modifier = modifier,
+            )
+            return
+        }
+        AppTheme.SKY_LA_2003 -> {
+            SkyLaSettingsOverlay(
+                config = config,
+                activeName = activeName,
+                m3uModeLabel = m3uModeLabel,
+                m3uDetailValue = m3uDetailValue,
+                xmltvModeLabel = xmltvModeLabel,
+                xmltvDetailValue = xmltvDetailValue,
+                activeLanguage = activeLanguage,
+                activeTheme = activeTheme,
+                controlsEnabled = controlsEnabled,
+                isLoading = isLoading,
+                statusMessage = statusMessage,
+                errorMessage = errorMessage,
+                canDismiss = canDismiss,
+                canReload = canReload,
+                primaryFocusRequester = primaryFocusRequester,
+                onLoadDemo = onLoadDemo,
+                onReloadList = onReloadList,
+                onOpenPlaylistManager = onOpenPlaylistManager,
+                onOpenLanguageSelector = onOpenLanguageSelector,
+                onOpenThemeSelector = onOpenThemeSelector,
+                onDismiss = onDismiss,
+                modifier = modifier,
+            )
+            return
+        }
+        AppTheme.DIRECTV_90S -> Unit
     }
 
     Box(
@@ -242,7 +283,7 @@ fun SettingsOverlay(
                         .padding(horizontal = 10.dp, vertical = 4.dp),
                 ) {
                     Text(
-                        text = "INTERNET TV NEO  •  v1.5.0",
+                        text = "INTERNET TV NEO  •  v1.5.1",
                         color = RetroColors.FocusGoldBright,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.ExtraBold,
@@ -527,7 +568,7 @@ private fun SkyUkSettingsOverlay(
                         .padding(horizontal = 12.dp, vertical = 5.dp),
                 ) {
                     Text(
-                        text = "INTERNET TV NEO  •  v1.5.0",
+                        text = "INTERNET TV NEO  •  v1.5.1",
                         color = SkyUkColors.FocusYellowTop,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.ExtraBold,
@@ -808,37 +849,444 @@ private fun SkySettingsMenuRow(
     }
 }
 
+/**
+ * Authentic 2003 SKY Latin America (OpenTV) Settings Menu screen (faithful to Image 2).
+ * Features the swirling sapphire wave backdrop, 6 rounded-square white-outlined top icon tiles,
+ * split left menu with white-framed dark-navy golden focus bar & amber ring, right framed preview box,
+ * bottom ⊕ / ? amber circular badges, and bottom-right brand watermark.
+ */
+@Composable
+private fun SkyLaSettingsOverlay(
+    config: AppConfig,
+    activeName: String,
+    m3uModeLabel: String,
+    m3uDetailValue: String,
+    xmltvModeLabel: String,
+    xmltvDetailValue: String,
+    activeLanguage: AppLanguage,
+    activeTheme: AppTheme,
+    controlsEnabled: Boolean,
+    isLoading: Boolean,
+    statusMessage: String?,
+    errorMessage: String?,
+    canDismiss: Boolean,
+    canReload: Boolean,
+    primaryFocusRequester: FocusRequester,
+    onLoadDemo: () -> Unit,
+    onReloadList: () -> Unit,
+    onOpenPlaylistManager: () -> Unit,
+    onOpenLanguageSelector: () -> Unit,
+    onOpenThemeSelector: () -> Unit,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val strings = LocalAppStrings.current
+
+    SkyLaBackdrop(modifier = modifier) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 48.dp, vertical = 20.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            // 1. TOP ROW OF 6 ROUNDED-SQUARE WHITE-OUTLINED OPENTV ICONS (Image 2)
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                SkyLaTopIconTile(SkyLaMenuIconKind.MAIL, active = false)
+                SkyLaTopIconTile(SkyLaMenuIconKind.CHANNEL, active = false)
+                SkyLaTopIconTile(SkyLaMenuIconKind.WRENCH, active = true)
+                SkyLaTopIconTile(SkyLaMenuIconKind.HELP, active = false)
+                SkyLaTopIconTile(SkyLaMenuIconKind.BRAND, active = false)
+                SkyLaTopIconTile(SkyLaMenuIconKind.SATELLITE, active = false)
+            }
+
+            Spacer(modifier = Modifier.height(18.dp))
+
+            // 2. TWO-PANEL SPLIT: Left OpenTV Menu + Right Framed Preview Box (Image 2)
+            Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                // Left OpenTV Menu Panel
+                Column(
+                    modifier = Modifier
+                        .weight(0.46f)
+                        .fillMaxSize()
+                        .border(1.5.dp, SkyLaColors.OsdPanelBorder)
+                        .background(SkyLaPanelBrush)
+                        .verticalScroll(rememberScrollState())
+                        .padding(vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Text(
+                        text = strings.settingsHeaderTitle,
+                        color = SkyLaColors.TextIceBlue,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+
+                    SkyLaSettingsMenuRow(
+                        label = "${strings.managePlaylistsBtn} (${config.profiles.size})",
+                        enabled = controlsEnabled,
+                        onClick = onOpenPlaylistManager,
+                        modifier = Modifier.focusRequester(primaryFocusRequester),
+                    )
+                    SkyLaSettingsMenuRow(
+                        label = "${strings.themeBtnPrefix}: ${activeTheme.displayName}",
+                        enabled = controlsEnabled,
+                        onClick = onOpenThemeSelector,
+                    )
+                    SkyLaSettingsMenuRow(
+                        label = "${strings.languageBtnPrefix}: ${activeLanguage.nativeName}",
+                        enabled = controlsEnabled,
+                        onClick = onOpenLanguageSelector,
+                    )
+                    SkyLaSettingsMenuRow(
+                        label = strings.reloadListBtn,
+                        enabled = controlsEnabled && canReload,
+                        onClick = onReloadList,
+                    )
+                    SkyLaSettingsMenuRow(
+                        label = strings.loadDemoQuickBtn,
+                        enabled = controlsEnabled,
+                        onClick = onLoadDemo,
+                    )
+                    if (canDismiss) {
+                        SkyLaSettingsMenuRow(
+                            label = strings.backToTvBtn,
+                            enabled = controlsEnabled,
+                            onClick = onDismiss,
+                        )
+                    }
+                }
+
+                // Right Framed Preview / Status Box (matching the PiP TV frame in Image 2)
+                Column(
+                    modifier = Modifier
+                        .weight(0.54f)
+                        .fillMaxSize()
+                        .directvRaisedBevel(
+                            thickness = 2.5.dp,
+                            lightColor = SkyLaColors.OsdBevelLight,
+                            darkColor = SkyLaColors.OsdBevelDark,
+                        )
+                        .background(SkyLaColors.OsdNavyDeep)
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(46.dp)
+                                    .background(Color.White)
+                                    .padding(3.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Image(
+                                    painter = painterResource(id = R.drawable.app_logo),
+                                    contentDescription = "Internet TV Neo",
+                                    contentScale = ContentScale.Fit,
+                                    modifier = Modifier.fillMaxSize(),
+                                )
+                            }
+                            Column {
+                                Text(
+                                    text = "INTERNET TV NEO  •  v1.5.1",
+                                    color = SkyLaColors.AmberGoldBright,
+                                    fontSize = 15.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                )
+                                Text(
+                                    text = activeTheme.displayName,
+                                    color = SkyLaColors.TextIceBlue,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                            }
+                        }
+
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(1.dp)
+                                .background(SkyLaColors.OsdPanelBorder),
+                        )
+
+                        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Text(
+                                text = "M3U  •  $m3uModeLabel",
+                                color = SkyLaColors.AmberGold,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                            )
+                            Text(
+                                text = if (config.activeProfile == null && !config.hasValidM3uSource()) {
+                                    strings.playlistEmptyMessage
+                                } else {
+                                    m3uDetailValue
+                                },
+                                color = SkyLaColors.TextWhite,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Medium,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+
+                        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Text(
+                                text = "XMLTV  •  $xmltvModeLabel",
+                                color = SkyLaColors.AmberGold,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                            )
+                            Text(
+                                text = if (config.activeProfile == null && !config.hasValidM3uSource()) {
+                                    strings.dummyXmltvDescription
+                                } else {
+                                    xmltvDetailValue
+                                },
+                                color = SkyLaColors.TextWhite,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Medium,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+
+                        if (isLoading || !statusMessage.isNullOrBlank() || !errorMessage.isNullOrBlank()) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .border(1.dp, SkyLaColors.OsdPanelBorder)
+                                    .background(
+                                        if (!errorMessage.isNullOrBlank()) SkyLaColors.AlertRed
+                                        else SkyLaColors.OsdNavySolid
+                                    )
+                                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                            ) {
+                                Text(
+                                    text = when {
+                                        isLoading -> statusMessage ?: strings.loadingPlaylistAndEpg
+                                        !errorMessage.isNullOrBlank() -> "${strings.errorPrefix}: $errorMessage"
+                                        else -> statusMessage.orEmpty()
+                                    },
+                                    color = SkyLaColors.TextWhite,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                            }
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(8.dp))
+
+                    // Bottom inset blue bar inside right frame (matching "Canal 22" bar in Image 2)
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .border(1.dp, SkyLaColors.OsdPanelBorder)
+                            .background(SkyLaOsdBrush)
+                            .padding(horizontal = 14.dp, vertical = 9.dp),
+                    ) {
+                        Text(
+                            text = "${strings.playlistActiveLabel}: $activeName",
+                            color = SkyLaColors.FocusTextGold,
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(14.dp))
+
+            // 3. BOTTOM FOOTER BAR: ⊕ / ? AMBER CIRCULAR BADGES + WATERMARK (Image 2)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(22.dp),
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        SkyLaActionCircleBadge("+", size = 22.dp)
+                        Text(
+                            text = strings.skyLaSynopsisLabel,
+                            color = SkyLaColors.FocusTextGold,
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        SkyLaActionCircleBadge("?", size = 22.dp)
+                        Text(
+                            text = if (canDismiss) "${strings.skyLaHelpLabel}  •  ${strings.backCloseShort}"
+                            else strings.skyLaHelpLabel,
+                            color = SkyLaColors.FocusTextGold,
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
+                }
+                SkyLaBrandWatermark()
+            }
+        }
+    }
+}
+
+@Composable
+private fun SkyLaSettingsMenuRow(
+    label: String,
+    enabled: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var focused by remember { mutableStateOf(false) }
+
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = modifier
+                .fillMaxWidth()
+                .onFocusChanged { focused = it.isFocused }
+                .focusable(enabled = enabled)
+                .onPreviewKeyEvent { ev ->
+                    if (enabled && ev.type == KeyEventType.KeyDown &&
+                        (ev.key == Key.DirectionCenter || ev.key == Key.Enter || ev.key == Key.NumPadEnter)
+                    ) {
+                        onClick()
+                        true
+                    } else {
+                        false
+                    }
+                }
+                .then(
+                    if (focused && enabled) {
+                        Modifier
+                            .background(SkyLaColors.FocusRowBg)
+                            .border(1.5.dp, SkyLaColors.FocusRowBorder)
+                    } else {
+                        Modifier
+                    }
+                )
+                .clickable(enabled = enabled) { onClick() }
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            if (focused && enabled) {
+                SkyLaGoldRing(size = 18.dp)
+            } else {
+                Spacer(modifier = Modifier.width(18.dp))
+            }
+            Text(
+                text = label,
+                color = when {
+                    !enabled -> Color(0x66FFFFFF)
+                    focused -> SkyLaColors.FocusTextGold
+                    else -> SkyLaColors.TextWhite
+                },
+                fontSize = 18.sp,
+                fontWeight = if (focused) FontWeight.ExtraBold else FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        if (focused && enabled) {
+            Box(modifier = Modifier.padding(start = 17.dp, top = 2.dp)) {
+                SkyLaTriangle(SkyLaArrowDir.DOWN, size = 11.dp, color = SkyLaColors.AmberGoldBright)
+            }
+        }
+    }
+}
+
 @Composable
 internal fun RetroSettingsSection(
     title: String,
     content: @Composable () -> Unit,
 ) {
-    if (LocalAppTheme.current == AppTheme.SKY_UK_2000S) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .border(1.5.dp, Color.White)
-                .background(SkyUkColors.CardSurface),
-        ) {
-            Box(
+    when (LocalAppTheme.current) {
+        AppTheme.SKY_UK_2000S -> {
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(SkyRoyalRowBrush)
-                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                    .border(1.5.dp, Color.White)
+                    .background(SkyUkColors.CardSurface),
             ) {
-                Text(
-                    text = title.uppercase(),
-                    color = SkyUkColors.TextWhite,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    letterSpacing = 0.5.sp,
-                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(SkyRoyalRowBrush)
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                ) {
+                    Text(
+                        text = title.uppercase(),
+                        color = SkyUkColors.TextWhite,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        letterSpacing = 0.5.sp,
+                    )
+                }
+                Column(modifier = Modifier.padding(12.dp)) {
+                    content()
+                }
             }
-            Column(modifier = Modifier.padding(12.dp)) {
-                content()
-            }
+            return
         }
-        return
+        AppTheme.SKY_LA_2003 -> {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .border(1.5.dp, SkyLaColors.OsdPanelBorder)
+                    .background(SkyLaPanelBrush),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(SkyLaColors.OsdNavyDeep)
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                ) {
+                    Text(
+                        text = title,
+                        color = SkyLaColors.AmberGoldBright,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                    )
+                }
+                Column(modifier = Modifier.padding(12.dp)) {
+                    content()
+                }
+            }
+            return
+        }
+        AppTheme.DIRECTV_90S -> Unit
     }
 
     Column(
@@ -874,7 +1322,7 @@ internal fun RetroChoiceButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val isSky = LocalAppTheme.current == AppTheme.SKY_UK_2000S
+    val theme = LocalAppTheme.current
     var focused by remember { mutableStateOf(false) }
 
     Box(
@@ -892,15 +1340,20 @@ internal fun RetroChoiceButton(
                 }
             }
             .then(
-                if (isSky) {
-                    when {
+                when (theme) {
+                    AppTheme.SKY_UK_2000S -> when {
                         !enabled -> Modifier.background(Color(0xFF5D7BB0)).border(1.dp, Color(0x88FFFFFF))
                         focused -> Modifier.background(SkyYellowHighlightBrush).border(2.dp, Color.White)
                         selected -> Modifier.background(SkyRoyalRowBrush).border(2.dp, SkyUkColors.FocusYellowTop)
                         else -> Modifier.background(Color(0xFF2255C2)).border(1.dp, Color(0xCCFFFFFF))
                     }
-                } else {
-                    Modifier
+                    AppTheme.SKY_LA_2003 -> when {
+                        !enabled -> Modifier.background(Color(0xFF17366B)).border(1.dp, Color(0x55FFFFFF))
+                        focused -> Modifier.background(SkyLaColors.FocusRowBg).border(2.dp, SkyLaColors.FocusRowBorder)
+                        selected -> Modifier.background(Color(0xFF0A4CA8)).border(1.5.dp, SkyLaColors.AmberGoldBright)
+                        else -> Modifier.background(SkyLaColors.OsdNavyDark).border(1.dp, SkyLaColors.OsdPanelBorder)
+                    }
+                    AppTheme.DIRECTV_90S -> Modifier
                         .background(
                             when {
                                 !enabled -> Color(0xFF7D8590)
@@ -921,15 +1374,20 @@ internal fun RetroChoiceButton(
     ) {
         Text(
             text = if (selected) "● $label" else label,
-            color = if (isSky) {
-                when {
+            color = when (theme) {
+                AppTheme.SKY_UK_2000S -> when {
                     !enabled -> Color(0xAAFFFFFF)
                     focused -> SkyUkColors.FocusTextDark
                     selected -> SkyUkColors.FocusYellowTop
                     else -> SkyUkColors.TextWhite
                 }
-            } else {
-                when {
+                AppTheme.SKY_LA_2003 -> when {
+                    !enabled -> Color(0x77FFFFFF)
+                    focused -> SkyLaColors.FocusTextGold
+                    selected -> SkyLaColors.AmberGoldBright
+                    else -> SkyLaColors.TextWhite
+                }
+                AppTheme.DIRECTV_90S -> when {
                     !enabled -> RetroColors.TextDark
                     focused -> RetroColors.TextBlack
                     selected -> RetroColors.FocusGoldBright
@@ -951,7 +1409,7 @@ internal fun RetroActionButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val isSky = LocalAppTheme.current == AppTheme.SKY_UK_2000S
+    val theme = LocalAppTheme.current
     var focused by remember { mutableStateOf(false) }
 
     Box(
@@ -969,15 +1427,20 @@ internal fun RetroActionButton(
                 }
             }
             .then(
-                if (isSky) {
-                    when {
+                when (theme) {
+                    AppTheme.SKY_UK_2000S -> when {
                         !enabled -> Modifier.background(Color(0xFF5D7BB0)).border(1.dp, Color(0x88FFFFFF))
                         focused -> Modifier.background(SkyYellowHighlightBrush).border(2.dp, Color.White)
                         highlighted -> Modifier.background(SkyRoyalRowBrush).border(1.5.dp, SkyUkColors.FocusYellowTop)
                         else -> Modifier.background(Color(0xFF1647B3)).border(1.5.dp, Color.White)
                     }
-                } else {
-                    Modifier
+                    AppTheme.SKY_LA_2003 -> when {
+                        !enabled -> Modifier.background(Color(0xFF17366B)).border(1.dp, Color(0x55FFFFFF))
+                        focused -> Modifier.background(SkyLaColors.FocusRowBg).border(2.dp, SkyLaColors.FocusRowBorder)
+                        highlighted -> Modifier.background(Color(0xFF0A4CA8)).border(1.5.dp, SkyLaColors.AmberGoldBright)
+                        else -> Modifier.background(SkyLaColors.OsdNavyDark).border(1.5.dp, SkyLaColors.OsdPanelBorder)
+                    }
+                    AppTheme.DIRECTV_90S -> Modifier
                         .background(
                             when {
                                 !enabled -> Color(0xFF7D8590)
@@ -997,14 +1460,18 @@ internal fun RetroActionButton(
     ) {
         Text(
             text = label,
-            color = if (isSky) {
-                when {
+            color = when (theme) {
+                AppTheme.SKY_UK_2000S -> when {
                     !enabled -> Color(0xAAFFFFFF)
                     focused -> SkyUkColors.FocusTextDark
                     else -> SkyUkColors.TextWhite
                 }
-            } else {
-                when {
+                AppTheme.SKY_LA_2003 -> when {
+                    !enabled -> Color(0x77FFFFFF)
+                    focused -> SkyLaColors.FocusTextGold
+                    else -> SkyLaColors.TextWhite
+                }
+                AppTheme.DIRECTV_90S -> when {
                     !enabled -> RetroColors.TextDark
                     focused -> RetroColors.TextBlack
                     highlighted -> RetroColors.TextWhite
@@ -1027,20 +1494,33 @@ internal fun RetroTextInput(
     enabled: Boolean = true,
     modifier: Modifier = Modifier,
 ) {
-    val isSky = LocalAppTheme.current == AppTheme.SKY_UK_2000S
+    val theme = LocalAppTheme.current
     var focused by remember { mutableStateOf(false) }
 
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .background(if (isSky) SkyUkColors.InputBg else RetroColors.InputBackground)
+            .background(
+                when (theme) {
+                    AppTheme.SKY_UK_2000S -> SkyUkColors.InputBg
+                    AppTheme.SKY_LA_2003 -> SkyLaColors.InputBg
+                    AppTheme.DIRECTV_90S -> RetroColors.InputBackground
+                }
+            )
             .then(
-                if (isSky) {
-                    if (focused && enabled) Modifier.border(2.5.dp, SkyUkColors.FocusYellowMid)
-                    else Modifier.border(1.5.dp, SkyUkColors.RoyalBlue)
-                } else {
-                    if (focused && enabled) Modifier.border(2.5.dp, RetroColors.FocusGold)
-                    else Modifier.directvSunkenBevel(thickness = 2.dp)
+                when (theme) {
+                    AppTheme.SKY_UK_2000S -> {
+                        if (focused && enabled) Modifier.border(2.5.dp, SkyUkColors.FocusYellowMid)
+                        else Modifier.border(1.5.dp, SkyUkColors.RoyalBlue)
+                    }
+                    AppTheme.SKY_LA_2003 -> {
+                        if (focused && enabled) Modifier.border(2.dp, SkyLaColors.AmberGoldBright)
+                        else Modifier.border(1.5.dp, SkyLaColors.OsdPanelBorder)
+                    }
+                    AppTheme.DIRECTV_90S -> {
+                        if (focused && enabled) Modifier.border(2.5.dp, RetroColors.FocusGold)
+                        else Modifier.directvSunkenBevel(thickness = 2.dp)
+                    }
                 }
             )
             .padding(horizontal = 10.dp, vertical = 8.dp),
@@ -1048,7 +1528,7 @@ internal fun RetroTextInput(
         if (value.isEmpty()) {
             Text(
                 text = placeholder,
-                color = Color(0xFF6C7684),
+                color = if (theme == AppTheme.SKY_LA_2003) SkyLaColors.TextMutedBlue else Color(0xFF6C7684),
                 fontSize = 14.sp,
             )
         }
@@ -1059,11 +1539,21 @@ internal fun RetroTextInput(
             singleLine = true,
             visualTransformation = if (isPassword) PasswordVisualTransformation() else VisualTransformation.None,
             textStyle = TextStyle(
-                color = if (isSky) SkyUkColors.FocusTextDark else RetroColors.TextBlack,
+                color = when (theme) {
+                    AppTheme.SKY_UK_2000S -> SkyUkColors.FocusTextDark
+                    AppTheme.SKY_LA_2003 -> SkyLaColors.TextWhite
+                    AppTheme.DIRECTV_90S -> RetroColors.TextBlack
+                },
                 fontSize = 14.sp,
                 fontWeight = FontWeight.SemiBold,
             ),
-            cursorBrush = SolidColor(if (isSky) SkyUkColors.RoyalBlue else RetroColors.DirectvNavy),
+            cursorBrush = SolidColor(
+                when (theme) {
+                    AppTheme.SKY_UK_2000S -> SkyUkColors.RoyalBlue
+                    AppTheme.SKY_LA_2003 -> SkyLaColors.AmberGoldBright
+                    AppTheme.DIRECTV_90S -> RetroColors.DirectvNavy
+                }
+            ),
             modifier = Modifier
                 .fillMaxWidth()
                 .onFocusChanged { focused = it.isFocused },
