@@ -515,7 +515,11 @@ class IptvPlayerManager(
         icyBitrateBps = -1
         collectedStreamMetadata.clear()
         teletextEngine.resetForNewChannel()
-        serverInspector.resetForChannel(channel.streamUrl)
+        if (channel.isTunerChannel) {
+            serverInspector.clear()
+        } else {
+            serverInspector.resetForChannel(channel.streamUrl)
+        }
         synchronized(transferLock) { transferSamples.clear() }
         cancelTuningTimeout()
         cancelReconnect()
@@ -569,13 +573,49 @@ class IptvPlayerManager(
             reconnectAttempt = 0,
             isAudioOnly = false,
             mediaMetadata = MediaTrackMetadata(),
-            streamStats = StreamStats(streamUrl = channel.streamUrl),
+            streamStats = if (channel.isTunerChannel) buildTunerChannelStats(channel) else StreamStats(streamUrl = channel.streamUrl),
         )
         scheduleTuningTimeout()
 
         player.setMediaSource(createMediaSource(channel))
         player.prepare()
         player.playWhenReady = true
+    }
+
+    fun prepareExternalTunerBuffering(channel: Channel) {
+        currentChannel = channel
+        isAutoReconnecting = false
+        reconnectAttempt = 0
+        cancelTuningTimeout()
+        cancelReconnect()
+        player.stop()
+        player.clearMediaItems()
+        serverInspector.clear()
+        _state.value = _state.value.copy(
+            status = PlaybackStatus.BUFFERING,
+            errorMessage = null,
+            isReconnecting = false,
+            reconnectAttempt = 0,
+            isAudioOnly = false,
+            mediaMetadata = MediaTrackMetadata(),
+            streamStats = buildTunerChannelStats(channel),
+        )
+    }
+
+    fun reportExternalTunerError(channel: Channel, message: String) {
+        if (currentChannel?.id != channel.id) return
+        cancelTuningTimeout()
+        cancelReconnect()
+        isAutoReconnecting = false
+        player.stop()
+        player.clearMediaItems()
+        _state.value = _state.value.copy(
+            status = PlaybackStatus.ERROR,
+            errorMessage = message,
+            isReconnecting = false,
+            reconnectAttempt = 0,
+            streamStats = buildTunerChannelStats(channel),
+        )
     }
 
     fun setActiveTunerDevice(device: TunerDeviceInfo?) {
@@ -725,7 +765,7 @@ class IptvPlayerManager(
 
     fun selectSubtitleTrack(option: SubtitleTrackOption) {
         val ch = currentChannel
-        if (ch != null && ch.isTunerChannel) {
+        if (ch != null && ch.isTunerChannel && !ch.tunerParams?.tunerInputId.isNullOrBlank()) {
             onTunerTrackSelected?.invoke(true, if (option.isOff) null else option.tvTrackId)
             val updated = _state.value.subtitleTracks.map {
                 it.copy(isSelected = if (option.isOff) it.isOff else it.tvTrackId == option.tvTrackId)

@@ -10,6 +10,8 @@ import com.retrotv.directiptv.model.AppConfig
 import com.retrotv.directiptv.model.M3uSourceMode
 import com.retrotv.directiptv.model.MissingEpgBehavior
 import com.retrotv.directiptv.model.PlaylistProfile
+import com.retrotv.directiptv.model.ScannedTunerChannelRecord
+import com.retrotv.directiptv.model.TunerFrequencyEntry
 import com.retrotv.directiptv.model.XmltvSourceMode
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
@@ -38,6 +40,8 @@ class ConfigRepository(private val context: Context) {
         val APP_LANGUAGE_CODE = stringPreferencesKey("app_language_code")
         val APP_THEME_ID = stringPreferencesKey("app_theme_id")
         val SELECTED_TUNER_DEVICE_ID = stringPreferencesKey("selected_tuner_device_id")
+        val TUNER_FREQUENCIES_JSON = stringPreferencesKey("tuner_frequencies_json")
+        val SCANNED_TUNER_CHANNELS_JSON = stringPreferencesKey("scanned_tuner_channels_json")
         val PLAYLIST_PROFILES_JSON = stringPreferencesKey("playlist_profiles_json")
         val ACTIVE_PROFILE_ID = stringPreferencesKey("active_profile_id")
     }
@@ -65,6 +69,8 @@ class ConfigRepository(private val context: Context) {
         val languageCode = prefs[Keys.APP_LANGUAGE_CODE].orEmpty()
         val themeId = prefs[Keys.APP_THEME_ID].orEmpty()
         val selectedTunerDeviceId = prefs[Keys.SELECTED_TUNER_DEVICE_ID].orEmpty()
+        val savedFrequencies = TunerFrequencyEntry.deserializeList(prefs[Keys.TUNER_FREQUENCIES_JSON])
+        val savedScannedChannels = ScannedTunerChannelRecord.deserializeList(prefs[Keys.SCANNED_TUNER_CHANNELS_JSON])
 
         val rawSavedProfiles = PlaylistProfile.deserializeList(prefs[Keys.PLAYLIST_PROFILES_JSON])
         val savedActiveId = prefs[Keys.ACTIVE_PROFILE_ID].orEmpty()
@@ -87,6 +93,8 @@ class ConfigRepository(private val context: Context) {
                 appLanguageCode = languageCode,
                 appThemeId = themeId,
                 selectedTunerDeviceId = selectedTunerDeviceId,
+                tunerFrequencies = savedFrequencies,
+                scannedTunerChannels = savedScannedChannels,
                 profiles = userProfiles,
                 activeProfileId = PlaylistProfile.FIXED_TUNER_PROFILE_ID,
             )
@@ -100,6 +108,8 @@ class ConfigRepository(private val context: Context) {
                 appLanguageCode = languageCode,
                 appThemeId = themeId,
                 selectedTunerDeviceId = selectedTunerDeviceId,
+                tunerFrequencies = savedFrequencies,
+                scannedTunerChannels = savedScannedChannels,
                 profiles = userProfiles,
                 activeProfileId = PlaylistProfile.FIXED_DEMO_PROFILE_ID,
             )
@@ -125,6 +135,8 @@ class ConfigRepository(private val context: Context) {
                     appLanguageCode = languageCode,
                     appThemeId = themeId,
                     selectedTunerDeviceId = selectedTunerDeviceId,
+                    tunerFrequencies = savedFrequencies,
+                    scannedTunerChannels = savedScannedChannels,
                     profiles = userProfiles,
                     activeProfileId = active.id,
                 )
@@ -185,6 +197,8 @@ class ConfigRepository(private val context: Context) {
                     appLanguageCode = languageCode,
                     appThemeId = themeId,
                     selectedTunerDeviceId = selectedTunerDeviceId,
+                    tunerFrequencies = savedFrequencies,
+                    scannedTunerChannels = savedScannedChannels,
                     profiles = migratedProfiles,
                     activeProfileId = migratedProfiles.firstOrNull()?.id.orEmpty(),
                 )
@@ -214,6 +228,8 @@ class ConfigRepository(private val context: Context) {
             prefs[Keys.APP_LANGUAGE_CODE] = config.appLanguageCode
             prefs[Keys.APP_THEME_ID] = config.appThemeId
             prefs[Keys.SELECTED_TUNER_DEVICE_ID] = config.selectedTunerDeviceId
+            prefs[Keys.TUNER_FREQUENCIES_JSON] = TunerFrequencyEntry.serializeList(config.tunerFrequencies)
+            prefs[Keys.SCANNED_TUNER_CHANNELS_JSON] = ScannedTunerChannelRecord.serializeList(config.scannedTunerChannels)
             prefs[Keys.PLAYLIST_PROFILES_JSON] = PlaylistProfile.serializeList(config.profiles.filterNot { it.isFixed })
             prefs[Keys.ACTIVE_PROFILE_ID] = config.activeProfileId
         }
@@ -248,6 +264,16 @@ class ConfigRepository(private val context: Context) {
     suspend fun saveSelectedTunerDeviceId(deviceId: String) {
         context.configDataStore.edit { prefs ->
             prefs[Keys.SELECTED_TUNER_DEVICE_ID] = deviceId
+        }
+    }
+
+    suspend fun saveTunerScanData(
+        frequencies: List<TunerFrequencyEntry>,
+        scannedChannels: List<ScannedTunerChannelRecord>,
+    ) {
+        context.configDataStore.edit { prefs ->
+            prefs[Keys.TUNER_FREQUENCIES_JSON] = TunerFrequencyEntry.serializeList(frequencies)
+            prefs[Keys.SCANNED_TUNER_CHANNELS_JSON] = ScannedTunerChannelRecord.serializeList(scannedChannels)
         }
     }
 }

@@ -18,6 +18,7 @@ import androidx.activity.viewModels
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import com.retrotv.directiptv.tuner.AndroidDvbDriverClient
 import com.retrotv.directiptv.ui.MainScreen
 import com.retrotv.directiptv.ui.MainViewModel
 
@@ -51,6 +52,12 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private val dvbDriverLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        viewModel.onDvbDriverActivityResult(result.resultCode, result.data)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
@@ -60,9 +67,10 @@ class MainActivity : ComponentActivity() {
         val usbFilter = IntentFilter().apply {
             addAction(UsbManager.ACTION_USB_DEVICE_ATTACHED)
             addAction(UsbManager.ACTION_USB_DEVICE_DETACHED)
+            addAction(AndroidDvbDriverClient.ACTION_DVB_DEVICE_ATTACHED)
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            registerReceiver(usbTunerReceiver, usbFilter, Context.RECEIVER_NOT_EXPORTED)
+            registerReceiver(usbTunerReceiver, usbFilter, Context.RECEIVER_EXPORTED)
         } else {
             @Suppress("DEPRECATION")
             registerReceiver(usbTunerReceiver, usbFilter)
@@ -83,7 +91,30 @@ class MainActivity : ComponentActivity() {
                             viewModel.reportFilePickerUnavailable(isM3u = false)
                         }
                 },
+                onOpenNativeTunerSetup = {
+                    val intent = viewModel.getNativeTunerSetupIntentForScan()
+                    if (intent != null) {
+                        runCatching { startActivity(intent) }
+                    }
+                },
+                onLaunchDvbDriver = {
+                    runCatching {
+                        dvbDriverLauncher.launch(AndroidDvbDriverClient.createConnectIntent())
+                    }.onFailure {
+                        viewModel.onDvbDriverActivityResult(
+                            RESULT_FIRST_USER,
+                            Intent().putExtra("ErrorCode", "DRIVER_NOT_INSTALLED"),
+                        )
+                    }
+                },
             )
+        }
+    }
+
+    override fun onStop() {
+        super.onStop()
+        if (!isChangingConfigurations) {
+            viewModel.releaseDvbDriverSessionOnBackground()
         }
     }
 

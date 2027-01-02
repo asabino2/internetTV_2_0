@@ -1,6 +1,7 @@
 package com.retrotv.directiptv.ui
 
 import android.app.Application
+import android.content.Intent
 import android.view.KeyEvent
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -18,12 +19,23 @@ import com.retrotv.directiptv.model.Channel
 import com.retrotv.directiptv.model.EpgData
 import com.retrotv.directiptv.model.M3uSourceMode
 import com.retrotv.directiptv.model.PlaylistProfile
+import com.retrotv.directiptv.model.ScannedTunerChannelRecord
 import com.retrotv.directiptv.model.TunerDeviceInfo
+import com.retrotv.directiptv.model.TunerFrequencyEntry
+import com.retrotv.directiptv.model.TunerScanUiState
+import com.retrotv.directiptv.model.TunerSourceKind
 import com.retrotv.directiptv.model.XmltvSourceMode
 import com.retrotv.directiptv.player.IptvPlayerManager
 import com.retrotv.directiptv.player.PlayerStateSnapshot
 import com.retrotv.directiptv.teletext.TeletextUiSnapshot
+import com.retrotv.directiptv.tuner.AndroidDvbDriverClient
+import com.retrotv.directiptv.tuner.DvbDriverConnectOutcome
+import com.retrotv.directiptv.tuner.DvbFrequencyCatalog
 import com.retrotv.directiptv.tuner.DvbTunerRepository
+import com.retrotv.directiptv.tuner.HardwareTuneResultKind
+import com.retrotv.directiptv.tuner.HardwareTunerEngine
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import com.retrotv.directiptv.ui.components.BannerActionIcon
 import com.retrotv.directiptv.ui.components.EPG_SLOT_DURATION_MS
 import com.retrotv.directiptv.ui.components.EPG_WINDOW_DURATION_MS
@@ -55,6 +67,12 @@ enum class OverlayMode {
     PLAYLIST_EDITOR,
     PLAYLIST_DELETE_CONFIRM,
     TUNER_EDITOR,
+    TUNER_COUNTRY_PICKER,
+    TUNER_SCANNING,
+    TUNER_FREQUENCY_LIST,
+    TUNER_FREQUENCY_EDITOR,
+    TUNER_FREQUENCY_DELETE_CONFIRM,
+    TUNER_FREQUENCY_CHANNELS,
     LANGUAGE_DIALOG,
     THEME_DIALOG,
 }
@@ -81,6 +99,16 @@ data class MainUiState(
     val pendingDeleteProfile: PlaylistProfile? = null,
     val availableTunerDevices: List<TunerDeviceInfo> = emptyList(),
     val editingTunerDeviceId: String = "",
+    val targetTunerDeviceId: String = "",
+    val tunerScanState: TunerScanUiState = TunerScanUiState(),
+    val virtualTunerChannelNames: List<String> = emptyList(),
+    val editingFrequencyId: String? = null,
+    val editingFrequencyRaw: String = "",
+    val editingSymbolRateRaw: String = "",
+    val editingFecRaw: String = "",
+    val pendingDeleteFrequency: TunerFrequencyEntry? = null,
+    val viewingFrequencyEntry: TunerFrequencyEntry? = null,
+    val viewingFrequencyChannels: List<ScannedTunerChannelRecord> = emptyList(),
     val editorErrorMessage: String? = null,
     val isLoadingContent: Boolean = false,
     val statusMessage: String? = null,
@@ -104,6 +132,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val contentLoader = ContentLoader(application)
     private val configRepository = ConfigRepository(application)
     private val dvbTunerRepository = DvbTunerRepository(application)
+    private val dvbDriverClient = AndroidDvbDriverClient()
+    private val hardwareTunerEngine = HardwareTunerEngine(application, dvbTunerRepository, dvbDriverClient)
     val playerManager = IptvPlayerManager(application, contentLoader.httpClient, initialStrings)
 
     private val _uiState = MutableStateFlow(
@@ -116,9 +146,68 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private var bannerAutoHideJob: Job? = null
     private var digitTuneJob: Job? = null
+    private var tunerScanJob: Job? = null
+    private var dvbDriverPlayJob: Job? = null
 
     private val _statsScrollEvents = MutableSharedFlow<Int>(extraBufferCapacity = 16)
     val statsScrollEvents: SharedFlow<Int> = _statsScrollEvents.asSharedFlow()
+
+    private val _dvbDriverConnectRequests = MutableSharedFlow<Unit>(extraBufferCapacity = 4)
+    val dvbDriverConnectRequests: SharedFlow<Unit> = _dvbDriverConnectRequests.asSharedFlow()
+
+    fun onDvbDriverActivityResult(resultCode: Int, data: Intent?) {
+        dvbDriverClient.deliverActivityResult(resultCode, data)
+    }
+
+    fun isAwaitingDvbDriverHandshake(): Boolean = dvbDriverClient.isAwaitingHandshake()
+
+    /**
+     * Releases the external DVB-T Driver TCP session (sending REQ_EXIT so DvbService closes
+     * the USB dongle cleanly and never blocks other apps like DVB Televizor).
+     */
+    fun releaseDvbDriverSessionOnBackground() {
+        if (dvbDriverClient.isAwaitingHandshake()) return
+        if (tunerScanJob?.isActive == true) {
+            tunerScanJob?.cancel()
+            tunerScanJob = null
+        }
+        dvbDriverPlayJob?.cancel()
+        dvbDriverPlayJob = null
+        if (dvbDriverClient.isConnected()) {
+            dvbDriverClient.stopLiveStreamBridge()
+            viewModelScope.launch {
+                dvbDriverClient.disconnectAsync()
+            }
+        }
+    }
+
+    private suspend fun ensureDvbDriverConnected(): DvbDriverConnectOutcome {
+        val outcome = dvbDriverClient.ensureConnected(
+            launchDriverIntent = { _dvbDriverConnectRequests.tryEmit(Unit) }
+        )
+        if (outcome is DvbDriverConnectOutcome.Connected && outcome.hardwareDeviceName.isNotBlank()) {
+            _uiState.update { st ->
+                val updatedDevices = st.availableTunerDevices.map { dev ->
+                    if (dev.sourceKind == TunerSourceKind.ANDROID_DVB_DRIVER) {
+                        val baseModel = dev.model.substringAfter(" • ", dev.model)
+                        val enrichedModel = if (baseModel.isNotBlank() && !outcome.hardwareDeviceName.contains(baseModel, ignoreCase = true)) {
+                            "${outcome.hardwareDeviceName} • $baseModel"
+                        } else {
+                            outcome.hardwareDeviceName
+                        }
+                        dev.copy(model = enrichedModel)
+                    } else dev
+                }
+                st.copy(availableTunerDevices = updatedDevices)
+            }
+            val updatedDriver = _uiState.value.availableTunerDevices
+                .firstOrNull { it.sourceKind == TunerSourceKind.ANDROID_DVB_DRIVER }
+            if (updatedDriver != null && _uiState.value.config.selectedTunerDeviceId == updatedDriver.id) {
+                playerManager.setActiveTunerDevice(updatedDriver)
+            }
+        }
+        return outcome
+    }
 
     init {
         // Observe ExoPlayer state
@@ -410,12 +499,719 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun closeInternalTunerEditor() {
+        tunerScanJob?.cancel()
         _uiState.update {
             it.copy(
                 editorErrorMessage = null,
                 overlayMode = OverlayMode.PLAYLIST_MANAGER,
             )
         }
+    }
+
+    /**
+     * Immediately selects [deviceId] as the Internal Tuner device and loads its channels & EPG.
+     */
+    fun useTunerDeviceNow(deviceId: String) {
+        val state = _uiState.value
+        val s = state.strings
+        val device = state.availableTunerDevices.firstOrNull { it.id == deviceId } ?: return
+        val tunerProfile = PlaylistProfile.fixedInternalTunerProfile(s.internalTunerName)
+        val updatedConfig = state.config
+            .withActiveProfile(tunerProfile)
+            .copy(
+                selectedTunerDeviceId = device.id,
+                hasCompletedInitialSetup = true,
+            )
+        _uiState.update {
+            it.copy(
+                config = updatedConfig,
+                draftConfig = updatedConfig,
+                editingTunerDeviceId = device.id,
+                editorErrorMessage = null,
+                overlayMode = OverlayMode.SETTINGS,
+            )
+        }
+        viewModelScope.launch {
+            configRepository.saveConfig(updatedConfig)
+            loadPlaylistAndEpg(updatedConfig, keepSettingsOpenOnError = true)
+        }
+    }
+
+    /**
+     * Opens the country selector popup for RF frequency scanning on a physical tuner device.
+     */
+    fun openTunerCountryPicker(deviceId: String) {
+        val device = _uiState.value.availableTunerDevices.firstOrNull { it.id == deviceId } ?: return
+        if (device.isVirtualTuner) return
+        val deviceCountry = java.util.Locale.getDefault().country
+        val defaultIdx = DvbFrequencyCatalog.COUNTRIES
+            .indexOfFirst { it.code.equals(deviceCountry, ignoreCase = true) }
+            .coerceAtLeast(0)
+        _uiState.update {
+            it.copy(
+                targetTunerDeviceId = device.id,
+                editingTunerDeviceId = device.id,
+                focusedDialogIndex = defaultIdx,
+                editorErrorMessage = null,
+                overlayMode = OverlayMode.TUNER_COUNTRY_PICKER,
+            )
+        }
+    }
+
+    fun closeTunerCountryPicker() {
+        _uiState.update { it.copy(overlayMode = OverlayMode.TUNER_EDITOR) }
+    }
+
+    /**
+     * Downloads the selected country's frequency list from the Internet and scans each frequency.
+     * Locked frequencies are added to the device's frequency list and detected channels to the channel list.
+     */
+    fun startTunerCountryScan(countryIndex: Int) {
+        val state = _uiState.value
+        val s = state.strings
+        val country = DvbFrequencyCatalog.COUNTRIES.getOrNull(countryIndex) ?: return
+        val device = state.availableTunerDevices.firstOrNull { it.id == state.targetTunerDeviceId }
+            ?: state.availableTunerDevices.firstOrNull { !it.isVirtualTuner }
+            ?: return
+
+        tunerScanJob?.cancel()
+        val hasNativeSetup = dvbTunerRepository.getNativeTunerSetupIntent(device) != null
+        _uiState.update {
+            it.copy(
+                overlayMode = OverlayMode.TUNER_SCANNING,
+                tunerScanState = TunerScanUiState(
+                    deviceId = device.id,
+                    deviceName = device.displayNameWithModel,
+                    countryName = country.displayName,
+                    isDownloadingTable = true,
+                    isScanning = true,
+                    isCompleted = false,
+                    hasNativeTvSetupIntent = hasNativeSetup,
+                    returnToFrequencyListOnClose = false,
+                    statusNote = s.tunerDownloadingTableStatus,
+                ),
+            )
+        }
+
+        tunerScanJob = viewModelScope.launch {
+            val tableResult = DvbFrequencyCatalog.fetchCountryFrequencies(
+                httpClient = contentLoader.httpClient,
+                country = country,
+                deviceId = device.id,
+            )
+            val freqs = tableResult.frequencies
+
+            var activeDevice = device
+            if (device.sourceKind == TunerSourceKind.ANDROID_DVB_DRIVER) {
+                _uiState.update { st ->
+                    st.copy(
+                        tunerScanState = st.tunerScanState.copy(
+                            isDownloadingTable = false,
+                            downloadedFromInternet = tableResult.downloadedFromInternet,
+                            totalFrequencies = freqs.size,
+                            statusNote = st.strings.tunerDriverConnectingStatus,
+                        )
+                    )
+                }
+                when (val conn = ensureDvbDriverConnected()) {
+                    is DvbDriverConnectOutcome.Failed -> {
+                        _uiState.update { st ->
+                            st.copy(
+                                tunerScanState = st.tunerScanState.copy(
+                                    isDownloadingTable = false,
+                                    isScanning = false,
+                                    isCompleted = true,
+                                    statusNote = st.strings.formatTunerDriverError(conn.errorCode),
+                                )
+                            )
+                        }
+                        return@launch
+                    }
+                    is DvbDriverConnectOutcome.Connected -> {
+                        activeDevice = _uiState.value.availableTunerDevices
+                            .firstOrNull { it.id == device.id } ?: device
+                        _uiState.update { st ->
+                            st.copy(
+                                tunerScanState = st.tunerScanState.copy(
+                                    deviceName = activeDevice.displayNameWithModel,
+                                )
+                            )
+                        }
+                    }
+                }
+            }
+
+            val availableDeviceChannels = withContext(Dispatchers.IO) {
+                dvbTunerRepository.queryRawDeviceChannels(activeDevice)
+            }
+
+            val lockedFreqs = mutableListOf<TunerFrequencyEntry>()
+            val detectedChannels = mutableListOf<ScannedTunerChannelRecord>()
+            val seenChannelIds = HashSet<String>()
+            var halRestricted = false
+
+            _uiState.update { st ->
+                st.copy(
+                    tunerScanState = st.tunerScanState.copy(
+                        isDownloadingTable = false,
+                        downloadedFromInternet = tableResult.downloadedFromInternet,
+                        totalFrequencies = freqs.size,
+                    )
+                )
+            }
+
+            for ((idx, freqEntry) in freqs.withIndex()) {
+                val curNum = idx + 1
+                val freqLabel = freqEntry.frequencyMhzLabel
+                _uiState.update { st ->
+                    st.copy(
+                        tunerScanState = st.tunerScanState.copy(
+                            currentIndex = curNum,
+                            currentFrequencyLabel = freqLabel,
+                            statusNote = st.strings.formatTunerScanProgress(curNum, freqs.size, freqLabel),
+                        )
+                    )
+                }
+
+                val outcome = hardwareTunerEngine.tuneAndScanFrequency(
+                    device = activeDevice,
+                    freqEntry = freqEntry,
+                    cachedTifChannels = availableDeviceChannels,
+                )
+
+                if (outcome.kind == HardwareTuneResultKind.HAL_UNAVAILABLE_OR_DENIED &&
+                    activeDevice.sourceKind != TunerSourceKind.ANDROID_DVB_DRIVER
+                ) {
+                    halRestricted = true
+                }
+
+                if (outcome.kind == HardwareTuneResultKind.LOCKED_WITH_CHANNELS ||
+                    outcome.kind == HardwareTuneResultKind.LOCKED_NO_PSI
+                ) {
+                    lockedFreqs.add(freqEntry.copy(channelsFound = outcome.channels.size))
+                    outcome.channels.forEach { rec ->
+                        if (seenChannelIds.add(rec.id)) {
+                            detectedChannels.add(rec)
+                        }
+                    }
+                    _uiState.update { st ->
+                        st.copy(
+                            tunerScanState = st.tunerScanState.copy(
+                                halAccessRestricted = halRestricted,
+                                lockedFrequenciesCount = lockedFreqs.size,
+                                detectedChannelsCount = detectedChannels.size,
+                            )
+                        )
+                    }
+                } else if (halRestricted) {
+                    _uiState.update { st ->
+                        st.copy(tunerScanState = st.tunerScanState.copy(halAccessRestricted = true))
+                    }
+                }
+            }
+
+            // If Android TV TIF already has tuned channels whose OEM hid RF frequencies completely,
+            // recover them into the channel list so real tuned channels on the TV are never missed.
+            if (detectedChannels.isEmpty() && availableDeviceChannels.isNotEmpty()) {
+                val defaultFreq = freqs.firstOrNull()?.frequencyHz ?: 0L
+                availableDeviceChannels.forEach { ch ->
+                    val tp = ch.tunerParams
+                    val chFreq = tp?.frequencyHz ?: defaultFreq
+                    val rec = ScannedTunerChannelRecord(
+                        id = "scan_${device.id}_${ch.id}",
+                        deviceId = device.id,
+                        frequencyHz = chFreq,
+                        number = ch.number,
+                        name = ch.name,
+                        virtualChannel = tp?.virtualChannel.orEmpty(),
+                        realChannel = tp?.realChannel.orEmpty(),
+                        standard = tp?.standard?.ifBlank { country.standard } ?: country.standard,
+                        symbolRate = tp?.symbolRate.orEmpty(),
+                        fec = tp?.fec.orEmpty(),
+                        tvInputId = tp?.tunerInputId.orEmpty(),
+                        tvChannelUri = tp?.tvChannelUri.orEmpty(),
+                    )
+                    if (seenChannelIds.add(rec.id)) {
+                        detectedChannels.add(rec)
+                    }
+                    if (chFreq > 0L && lockedFreqs.none { kotlin.math.abs(it.frequencyHz - chFreq) <= 750_000L }) {
+                        lockedFreqs.add(
+                            TunerFrequencyEntry(
+                                deviceId = device.id,
+                                frequencyHz = chFreq,
+                                standard = rec.standard,
+                                channelsFound = 1,
+                            )
+                        )
+                    }
+                }
+            }
+
+            // Persist newly locked frequencies & detected channels (merging with existing manual entries)
+            val currentCfg = _uiState.value.config
+            val mergedFreqs = mergeFrequencyEntries(currentCfg.tunerFrequencies, lockedFreqs)
+            val mergedChannels = mergeScannedChannels(currentCfg.scannedTunerChannels, detectedChannels)
+
+            val updatedConfig = currentCfg.copy(
+                selectedTunerDeviceId = device.id,
+                tunerFrequencies = mergedFreqs,
+                scannedTunerChannels = mergedChannels,
+            )
+            configRepository.saveTunerScanData(mergedFreqs, mergedChannels)
+
+            if (activeDevice.sourceKind == TunerSourceKind.ANDROID_DVB_DRIVER) {
+                dvbDriverClient.disconnectAsync()
+            }
+
+            _uiState.update { st ->
+                st.copy(
+                    config = updatedConfig,
+                    draftConfig = updatedConfig,
+                    tunerScanState = st.tunerScanState.copy(
+                        isDownloadingTable = false,
+                        isScanning = false,
+                        isCompleted = true,
+                        halAccessRestricted = halRestricted && detectedChannels.isEmpty(),
+                        lockedFrequenciesCount = lockedFreqs.size,
+                        detectedChannelsCount = detectedChannels.size,
+                        statusNote = st.strings.tunerScanCompletedStatus,
+                    ),
+                )
+            }
+        }
+    }
+
+    fun getNativeTunerSetupIntentForScan(): Intent? {
+        val devId = _uiState.value.tunerScanState.deviceId.ifBlank { _uiState.value.targetTunerDeviceId }
+        val device = _uiState.value.availableTunerDevices.firstOrNull { it.id == devId } ?: return null
+        return dvbTunerRepository.getNativeTunerSetupIntent(device)
+    }
+
+    fun stopOrCloseTunerScan() {
+        val scan = _uiState.value.tunerScanState
+        tunerScanJob?.cancel()
+        tunerScanJob = null
+        if (scan.deviceId == DvbTunerRepository.ANDROID_DVB_DRIVER_DEVICE_ID && dvbDriverClient.isConnected()) {
+            viewModelScope.launch { dvbDriverClient.disconnectAsync() }
+        }
+        if (scan.isScanning) {
+            _uiState.update { st ->
+                st.copy(
+                    tunerScanState = st.tunerScanState.copy(
+                        isDownloadingTable = false,
+                        isScanning = false,
+                        isCompleted = true,
+                        statusNote = st.strings.tunerScanCompletedStatus,
+                    )
+                )
+            }
+        } else {
+            val backMode = if (scan.returnToFrequencyListOnClose) {
+                OverlayMode.TUNER_FREQUENCY_LIST
+            } else {
+                OverlayMode.TUNER_EDITOR
+            }
+            _uiState.update { it.copy(overlayMode = backMode) }
+        }
+    }
+
+    /**
+     * Opens the Frequency List popup for [deviceId].
+     * For virtual LiveTV tuners, loads read-only channel names instead of RF frequencies.
+     */
+    fun openTunerFrequencyList(deviceId: String) {
+        val device = _uiState.value.availableTunerDevices.firstOrNull { it.id == deviceId } ?: return
+        _uiState.update {
+            it.copy(
+                targetTunerDeviceId = device.id,
+                editingTunerDeviceId = device.id,
+                virtualTunerChannelNames = emptyList(),
+                editorErrorMessage = null,
+                overlayMode = OverlayMode.TUNER_FREQUENCY_LIST,
+            )
+        }
+        if (device.isVirtualTuner) {
+            viewModelScope.launch {
+                val names = withContext(Dispatchers.IO) {
+                    dvbTunerRepository.loadVirtualTunerChannelNames(device)
+                }
+                _uiState.update { st ->
+                    if (st.targetTunerDeviceId == device.id) {
+                        st.copy(virtualTunerChannelNames = names)
+                    } else st
+                }
+            }
+        }
+    }
+
+    fun closeTunerFrequencyList() {
+        _uiState.update {
+            it.copy(
+                editorErrorMessage = null,
+                overlayMode = OverlayMode.TUNER_EDITOR,
+            )
+        }
+    }
+
+    fun openAddManualFrequency() {
+        val state = _uiState.value
+        val device = state.availableTunerDevices.firstOrNull { it.id == state.targetTunerDeviceId }
+        if (device?.isVirtualTuner == true) return
+        _uiState.update {
+            it.copy(
+                editingFrequencyId = null,
+                editingFrequencyRaw = "",
+                editingSymbolRateRaw = "",
+                editingFecRaw = "",
+                editorErrorMessage = null,
+                overlayMode = OverlayMode.TUNER_FREQUENCY_EDITOR,
+            )
+        }
+    }
+
+    fun openEditFrequency(entry: TunerFrequencyEntry) {
+        val state = _uiState.value
+        val device = state.availableTunerDevices.firstOrNull { it.id == state.targetTunerDeviceId }
+        if (device?.isVirtualTuner == true) return
+        val mhzStr = String.format(java.util.Locale.US, "%.3f", entry.frequencyHz / 1_000_000.0)
+        _uiState.update {
+            it.copy(
+                editingFrequencyId = entry.id,
+                editingFrequencyRaw = mhzStr,
+                editingSymbolRateRaw = entry.symbolRate,
+                editingFecRaw = entry.fec,
+                editorErrorMessage = null,
+                overlayMode = OverlayMode.TUNER_FREQUENCY_EDITOR,
+            )
+        }
+    }
+
+    fun updateEditingFrequencyFields(freq: String, symbolRate: String, fec: String) {
+        _uiState.update {
+            it.copy(
+                editingFrequencyRaw = freq,
+                editingSymbolRateRaw = symbolRate,
+                editingFecRaw = fec,
+                editorErrorMessage = null,
+            )
+        }
+    }
+
+    fun closeTunerFrequencyEditor() {
+        _uiState.update {
+            it.copy(
+                editingFrequencyId = null,
+                editorErrorMessage = null,
+                overlayMode = OverlayMode.TUNER_FREQUENCY_LIST,
+            )
+        }
+    }
+
+    fun saveEditingFrequency() {
+        val state = _uiState.value
+        val s = state.strings
+        val deviceId = state.targetTunerDeviceId
+        val device = state.availableTunerDevices.firstOrNull { it.id == deviceId }
+        if (device?.isVirtualTuner == true || deviceId.isBlank()) return
+
+        val parsedHz = DvbFrequencyCatalog.parseFrequencyInputToHz(state.editingFrequencyRaw)
+        if (parsedHz == null || parsedHz <= 0L) {
+            _uiState.update { it.copy(editorErrorMessage = s.tunerInvalidFrequencyError) }
+            return
+        }
+
+        val cleanSr = state.editingSymbolRateRaw.trim().let { raw ->
+            if (raw.isBlank()) ""
+            else if (raw.all { it.isDigit() }) "$raw kS/s"
+            else raw
+        }
+        val cleanFec = state.editingFecRaw.trim().uppercase(java.util.Locale.US)
+
+        val existing = state.config.tunerFrequencies
+        val editId = state.editingFrequencyId
+        val savedEntry: TunerFrequencyEntry
+        val updatedFreqs = if (editId != null && existing.any { it.id == editId }) {
+            val prev = existing.first { it.id == editId }
+            savedEntry = prev.copy(
+                frequencyHz = parsedHz,
+                symbolRate = cleanSr,
+                fec = cleanFec,
+            )
+            existing.map { item -> if (item.id == editId) savedEntry else item }
+        } else {
+            savedEntry = TunerFrequencyEntry(
+                deviceId = deviceId,
+                frequencyHz = parsedHz,
+                symbolRate = cleanSr,
+                fec = cleanFec,
+                standard = device?.standard.orEmpty(),
+            )
+            mergeFrequencyEntries(existing, listOf(savedEntry))
+        }
+
+        val updatedConfig = state.config.copy(tunerFrequencies = updatedFreqs)
+        _uiState.update {
+            it.copy(
+                config = updatedConfig,
+                draftConfig = updatedConfig,
+                editingFrequencyId = null,
+                editorErrorMessage = null,
+            )
+        }
+
+        viewModelScope.launch {
+            configRepository.saveTunerScanData(updatedFreqs, updatedConfig.scannedTunerChannels)
+        }
+
+        // Immediately attempt to tune this frequency and recover all broadcast channels on it
+        if (device != null) {
+            tuneSingleFrequencyNow(device, savedEntry)
+        } else {
+            _uiState.update { it.copy(overlayMode = OverlayMode.TUNER_FREQUENCY_LIST) }
+        }
+    }
+
+    private fun tuneSingleFrequencyNow(
+        device: TunerDeviceInfo,
+        freqEntry: TunerFrequencyEntry,
+    ) {
+        val s = _uiState.value.strings
+        val hasNativeSetup = dvbTunerRepository.getNativeTunerSetupIntent(device) != null
+        tunerScanJob?.cancel()
+        _uiState.update {
+            it.copy(
+                overlayMode = OverlayMode.TUNER_SCANNING,
+                tunerScanState = TunerScanUiState(
+                    deviceId = device.id,
+                    deviceName = device.displayNameWithModel,
+                    countryName = freqEntry.frequencyMhzLabel,
+                    isDownloadingTable = false,
+                    isScanning = true,
+                    isCompleted = false,
+                    hasNativeTvSetupIntent = hasNativeSetup,
+                    returnToFrequencyListOnClose = true,
+                    currentIndex = 1,
+                    totalFrequencies = 1,
+                    currentFrequencyLabel = freqEntry.frequencyMhzLabel,
+                    statusNote = s.formatTunerScanProgress(1, 1, freqEntry.frequencyMhzLabel),
+                ),
+            )
+        }
+
+        tunerScanJob = viewModelScope.launch {
+            var activeDevice = device
+            if (device.sourceKind == TunerSourceKind.ANDROID_DVB_DRIVER) {
+                _uiState.update { st ->
+                    st.copy(
+                        tunerScanState = st.tunerScanState.copy(
+                            statusNote = st.strings.tunerDriverConnectingStatus,
+                        )
+                    )
+                }
+                when (val conn = ensureDvbDriverConnected()) {
+                    is DvbDriverConnectOutcome.Failed -> {
+                        _uiState.update { st ->
+                            st.copy(
+                                tunerScanState = st.tunerScanState.copy(
+                                    isScanning = false,
+                                    isCompleted = true,
+                                    statusNote = st.strings.formatTunerDriverError(conn.errorCode),
+                                )
+                            )
+                        }
+                        return@launch
+                    }
+                    is DvbDriverConnectOutcome.Connected -> {
+                        activeDevice = _uiState.value.availableTunerDevices
+                            .firstOrNull { it.id == device.id } ?: device
+                        _uiState.update { st ->
+                            st.copy(
+                                tunerScanState = st.tunerScanState.copy(
+                                    deviceName = activeDevice.displayNameWithModel,
+                                    statusNote = st.strings.formatTunerScanProgress(1, 1, freqEntry.frequencyMhzLabel),
+                                )
+                            )
+                        }
+                    }
+                }
+            }
+
+            val availableDeviceChannels = withContext(Dispatchers.IO) {
+                dvbTunerRepository.queryRawDeviceChannels(activeDevice)
+            }
+            val outcome = hardwareTunerEngine.tuneAndScanFrequency(
+                device = activeDevice,
+                freqEntry = freqEntry,
+                cachedTifChannels = availableDeviceChannels,
+            )
+
+            val lockedCount = if (outcome.kind == HardwareTuneResultKind.LOCKED_WITH_CHANNELS ||
+                outcome.kind == HardwareTuneResultKind.LOCKED_NO_PSI
+            ) 1 else 0
+            val halRestricted = activeDevice.sourceKind != TunerSourceKind.ANDROID_DVB_DRIVER &&
+                outcome.kind == HardwareTuneResultKind.HAL_UNAVAILABLE_OR_DENIED &&
+                outcome.channels.isEmpty()
+
+            val currentCfg = _uiState.value.config
+            val updatedFreqs = currentCfg.tunerFrequencies.map { f ->
+                if (f.id == freqEntry.id ||
+                    (f.deviceId == freqEntry.deviceId && kotlin.math.abs(f.frequencyHz - freqEntry.frequencyHz) <= 500_000L)
+                ) {
+                    f.copy(channelsFound = outcome.channels.size)
+                } else f
+            }
+            val mergedChannels = mergeScannedChannels(currentCfg.scannedTunerChannels, outcome.channels)
+            val updatedConfig = currentCfg.copy(
+                tunerFrequencies = updatedFreqs,
+                scannedTunerChannels = mergedChannels,
+            )
+            configRepository.saveTunerScanData(updatedFreqs, mergedChannels)
+
+            if (activeDevice.sourceKind == TunerSourceKind.ANDROID_DVB_DRIVER) {
+                dvbDriverClient.disconnectAsync()
+            }
+
+            _uiState.update { st ->
+                st.copy(
+                    config = updatedConfig,
+                    draftConfig = updatedConfig,
+                    tunerScanState = st.tunerScanState.copy(
+                        isScanning = false,
+                        isCompleted = true,
+                        halAccessRestricted = halRestricted,
+                        lockedFrequenciesCount = lockedCount,
+                        detectedChannelsCount = outcome.channels.size,
+                        statusNote = st.strings.tunerScanCompletedStatus,
+                    ),
+                )
+            }
+        }
+    }
+
+    fun requestDeleteFrequency(entry: TunerFrequencyEntry) {
+        val state = _uiState.value
+        val device = state.availableTunerDevices.firstOrNull { it.id == state.targetTunerDeviceId }
+        if (device?.isVirtualTuner == true) return
+        _uiState.update {
+            it.copy(
+                pendingDeleteFrequency = entry,
+                overlayMode = OverlayMode.TUNER_FREQUENCY_DELETE_CONFIRM,
+            )
+        }
+    }
+
+    fun cancelDeleteFrequency() {
+        _uiState.update {
+            it.copy(
+                pendingDeleteFrequency = null,
+                overlayMode = OverlayMode.TUNER_FREQUENCY_LIST,
+            )
+        }
+    }
+
+    fun confirmDeleteFrequency() {
+        val target = _uiState.value.pendingDeleteFrequency ?: return
+        _uiState.update {
+            it.copy(
+                pendingDeleteFrequency = null,
+                overlayMode = OverlayMode.TUNER_FREQUENCY_LIST,
+            )
+        }
+        deleteFrequencyEntry(target.id)
+    }
+
+    fun openFrequencyChannels(entry: TunerFrequencyEntry) {
+        val state = _uiState.value
+        val device = state.availableTunerDevices.firstOrNull { it.id == state.targetTunerDeviceId } ?: return
+        if (device.isVirtualTuner) return
+        _uiState.update {
+            it.copy(
+                viewingFrequencyEntry = entry,
+                viewingFrequencyChannels = emptyList(),
+                overlayMode = OverlayMode.TUNER_FREQUENCY_CHANNELS,
+            )
+        }
+        viewModelScope.launch {
+            val found = withContext(Dispatchers.IO) {
+                dvbTunerRepository.getChannelsForFrequency(device, entry, state.config.scannedTunerChannels)
+            }
+            _uiState.update { st ->
+                if (st.viewingFrequencyEntry?.id == entry.id) {
+                    st.copy(viewingFrequencyChannels = found)
+                } else st
+            }
+        }
+    }
+
+    fun closeFrequencyChannels() {
+        _uiState.update {
+            it.copy(
+                viewingFrequencyEntry = null,
+                viewingFrequencyChannels = emptyList(),
+                overlayMode = OverlayMode.TUNER_FREQUENCY_LIST,
+            )
+        }
+    }
+
+    fun deleteFrequencyEntry(entryId: String) {
+        val state = _uiState.value
+        val device = state.availableTunerDevices.firstOrNull { it.id == state.targetTunerDeviceId }
+        if (device?.isVirtualTuner == true) return
+        val target = state.config.tunerFrequencies.firstOrNull { it.id == entryId } ?: return
+        val remainingFreqs = state.config.tunerFrequencies.filterNot { it.id == entryId }
+        val remainingChannels = state.config.scannedTunerChannels.filterNot { ch ->
+            ch.deviceId == target.deviceId &&
+                kotlin.math.abs(ch.frequencyHz - target.frequencyHz) <= 500_000L
+        }
+        val updatedConfig = state.config.copy(
+            tunerFrequencies = remainingFreqs,
+            scannedTunerChannels = remainingChannels,
+        )
+        _uiState.update {
+            it.copy(
+                config = updatedConfig,
+                draftConfig = updatedConfig,
+            )
+        }
+        viewModelScope.launch {
+            configRepository.saveTunerScanData(remainingFreqs, remainingChannels)
+        }
+    }
+
+    private fun mergeFrequencyEntries(
+        existing: List<TunerFrequencyEntry>,
+        incoming: List<TunerFrequencyEntry>,
+    ): List<TunerFrequencyEntry> {
+        val result = existing.toMutableList()
+        for (entry in incoming) {
+            val matchIdx = result.indexOfFirst {
+                it.deviceId == entry.deviceId &&
+                    kotlin.math.abs(it.frequencyHz - entry.frequencyHz) <= 500_000L
+            }
+            if (matchIdx >= 0) {
+                val prev = result[matchIdx]
+                result[matchIdx] = prev.copy(
+                    frequencyHz = entry.frequencyHz,
+                    symbolRate = entry.symbolRate.ifBlank { prev.symbolRate },
+                    fec = entry.fec.ifBlank { prev.fec },
+                    standard = entry.standard.ifBlank { prev.standard },
+                    channelsFound = maxOf(prev.channelsFound, entry.channelsFound),
+                )
+            } else {
+                result.add(entry)
+            }
+        }
+        return result.sortedWith(compareBy<TunerFrequencyEntry> { it.deviceId }.thenBy { it.frequencyHz })
+    }
+
+    private fun mergeScannedChannels(
+        existing: List<ScannedTunerChannelRecord>,
+        incoming: List<ScannedTunerChannelRecord>,
+    ): List<ScannedTunerChannelRecord> {
+        val map = LinkedHashMap<String, ScannedTunerChannelRecord>()
+        existing.forEach { map[it.id] = it }
+        incoming.forEach { map[it.id] = it }
+        return map.values.sortedBy { it.number }
     }
 
     fun saveInternalTunerSelection(activateImmediately: Boolean) {
@@ -851,11 +1647,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     }
 
                     val now = System.currentTimeMillis()
-                    val tunerResult = dvbTunerRepository.loadChannelsAndEpg(
-                        device = selectedDevice,
-                        nowMs = now,
-                        missingEpgBehavior = config.missingEpgBehavior,
-                    )
+                    val tunerResult = withContext(Dispatchers.IO) {
+                        dvbTunerRepository.loadChannelsAndEpg(
+                            device = selectedDevice,
+                            nowMs = now,
+                            missingEpgBehavior = config.missingEpgBehavior,
+                            savedFrequencies = config.tunerFrequencies,
+                            scannedChannels = config.scannedTunerChannels,
+                        )
+                    }
                     if (tunerResult.channels.isEmpty()) {
                         throw IllegalStateException(_uiState.value.strings.internalTunerNoChannelsError)
                     }
@@ -1000,7 +1800,41 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             )
         }
 
-        playerManager.playChannel(channel)
+        dvbDriverPlayJob?.cancel()
+        val isDvbDriverChannel = channel.isTunerChannel &&
+            (channel.tunerParams?.tunerDeviceId == DvbTunerRepository.ANDROID_DVB_DRIVER_DEVICE_ID ||
+                channel.streamUrl.startsWith("dvbdriver://"))
+
+        if (isDvbDriverChannel) {
+            playerManager.prepareExternalTunerBuffering(channel)
+            dvbDriverPlayJob = viewModelScope.launch {
+                when (val conn = ensureDvbDriverConnected()) {
+                    is DvbDriverConnectOutcome.Failed -> {
+                        playerManager.reportExternalTunerError(
+                            channel,
+                            _uiState.value.strings.formatTunerDriverError(conn.errorCode),
+                        )
+                    }
+                    is DvbDriverConnectOutcome.Connected -> {
+                        val streamUrl = dvbDriverClient.prepareLiveStreamUrl(channel)
+                        if (streamUrl != null) {
+                            playerManager.playChannel(channel.copy(streamUrl = streamUrl))
+                        } else {
+                            playerManager.reportExternalTunerError(
+                                channel,
+                                _uiState.value.strings.formatTunerDriverError("TUNE_FAILED"),
+                            )
+                        }
+                    }
+                }
+            }
+        } else {
+            dvbDriverClient.stopLiveStreamBridge()
+            if (dvbDriverClient.isConnected()) {
+                viewModelScope.launch { dvbDriverClient.disconnectAsync() }
+            }
+            playerManager.playChannel(channel)
+        }
         viewModelScope.launch { configRepository.saveLastChannelIndex(wrapped) }
 
         if (showBanner && autoHideMs > 0L) {
@@ -1244,6 +2078,46 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             return false
         }
 
+        if (state.overlayMode == OverlayMode.TUNER_FREQUENCY_DELETE_CONFIRM) {
+            if (keyCode == KeyEvent.KEYCODE_BACK && !state.isLoadingContent) {
+                cancelDeleteFrequency()
+                return true
+            }
+            return false
+        }
+
+        if (state.overlayMode == OverlayMode.TUNER_FREQUENCY_CHANNELS) {
+            if (keyCode == KeyEvent.KEYCODE_BACK && !state.isLoadingContent) {
+                closeFrequencyChannels()
+                return true
+            }
+            return false
+        }
+
+        if (state.overlayMode == OverlayMode.TUNER_FREQUENCY_EDITOR) {
+            if (keyCode == KeyEvent.KEYCODE_BACK && !state.isLoadingContent) {
+                closeTunerFrequencyEditor()
+                return true
+            }
+            return false
+        }
+
+        if (state.overlayMode == OverlayMode.TUNER_FREQUENCY_LIST) {
+            if (keyCode == KeyEvent.KEYCODE_BACK && !state.isLoadingContent) {
+                closeTunerFrequencyList()
+                return true
+            }
+            return false
+        }
+
+        if (state.overlayMode == OverlayMode.TUNER_SCANNING) {
+            if (keyCode == KeyEvent.KEYCODE_BACK) {
+                stopOrCloseTunerScan()
+                return true
+            }
+            return false
+        }
+
         if (state.overlayMode == OverlayMode.TUNER_EDITOR) {
             if (keyCode == KeyEvent.KEYCODE_BACK && !state.isLoadingContent) {
                 closeInternalTunerEditor()
@@ -1293,12 +2167,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             OverlayMode.TELETEXT -> handleKeyInTeletext(keyCode)
             OverlayMode.LANGUAGE_DIALOG -> handleKeyInLanguageDialog(keyCode)
             OverlayMode.THEME_DIALOG -> handleKeyInThemeDialog(keyCode)
+            OverlayMode.TUNER_COUNTRY_PICKER -> handleKeyInTunerCountryPicker(keyCode)
             OverlayMode.EPG -> handleKeyInEpg(keyCode)
             OverlayMode.SETTINGS,
             OverlayMode.PLAYLIST_MANAGER,
             OverlayMode.PLAYLIST_EDITOR,
             OverlayMode.PLAYLIST_DELETE_CONFIRM,
             OverlayMode.TUNER_EDITOR,
+            OverlayMode.TUNER_SCANNING,
+            OverlayMode.TUNER_FREQUENCY_LIST,
+            OverlayMode.TUNER_FREQUENCY_EDITOR,
+            OverlayMode.TUNER_FREQUENCY_DELETE_CONFIRM,
+            OverlayMode.TUNER_FREQUENCY_CHANNELS,
             -> false
         }
     }
@@ -1660,6 +2540,32 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    private fun handleKeyInTunerCountryPicker(keyCode: Int): Boolean {
+        val state = _uiState.value
+        val count = DvbFrequencyCatalog.COUNTRIES.size
+        return when (keyCode) {
+            KeyEvent.KEYCODE_DPAD_UP -> {
+                val next = (state.focusedDialogIndex - 1 + count) % count
+                _uiState.update { it.copy(focusedDialogIndex = next) }
+                true
+            }
+            KeyEvent.KEYCODE_DPAD_DOWN -> {
+                val next = (state.focusedDialogIndex + 1) % count
+                _uiState.update { it.copy(focusedDialogIndex = next) }
+                true
+            }
+            KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER -> {
+                startTunerCountryScan(state.focusedDialogIndex)
+                true
+            }
+            KeyEvent.KEYCODE_BACK -> {
+                closeTunerCountryPicker()
+                true
+            }
+            else -> true
+        }
+    }
+
     private fun handleKeyInEpg(keyCode: Int): Boolean {
         val state = _uiState.value
         val channels = state.channels
@@ -1805,6 +2711,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     override fun onCleared() {
         super.onCleared()
+        tunerScanJob?.cancel()
+        dvbDriverPlayJob?.cancel()
+        dvbDriverClient.close()
         playerManager.release()
     }
 }

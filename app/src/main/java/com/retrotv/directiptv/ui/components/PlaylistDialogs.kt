@@ -1175,19 +1175,20 @@ fun DeletePlaylistConfirmDialog(
 
 /**
  * Dedicated Editor Dialog for the fixed "Internal Tuner" playlist.
- * Instead of M3U/XMLTV URL/File options, presents all detected built-in & USB-connected
- * DVB-T / DVB-T2 / DVB-S / DVB-S2 / DVB-C / ISDB-T / ATSC devices for selection.
+ * Lists all detected built-in, USB-connected, and virtual (LiveTV) tuner devices.
+ * Each device row displays 3 action buttons: Use, Tune (country scan), and Frequency List.
  */
 @Composable
 fun InternalTunerEditorDialog(
     devices: List<TunerDeviceInfo>,
     selectedDeviceId: String,
+    isActiveLayer: Boolean,
     errorMessage: String?,
     isLoading: Boolean,
-    onSelectDevice: (String) -> Unit,
+    onUseDevice: (String) -> Unit,
+    onTuneDevice: (String) -> Unit,
+    onOpenFrequencyList: (String) -> Unit,
     onRefreshDevices: () -> Unit,
-    onSaveAndUse: () -> Unit,
-    onSaveOnly: () -> Unit,
     onCancel: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -1196,15 +1197,18 @@ fun InternalTunerEditorDialog(
     val isSky = theme == AppTheme.SKY_UK_2000S
     val isSkyLa = theme == AppTheme.SKY_LA_2003
     val initialFocus = remember { FocusRequester() }
+    val controlsEnabled = isActiveLayer && !isLoading
 
-    LaunchedEffect(Unit) {
-        delay(50L)
-        runCatching { initialFocus.requestFocus() }
+    LaunchedEffect(isActiveLayer, devices.size) {
+        if (isActiveLayer) {
+            delay(50L)
+            runCatching { initialFocus.requestFocus() }
+        }
     }
 
     Column(
         modifier = modifier
-            .widthIn(min = 640.dp, max = 860.dp)
+            .widthIn(min = 720.dp, max = 940.dp)
             .then(
                 when (theme) {
                     AppTheme.SKY_UK_2000S -> Modifier
@@ -1265,7 +1269,7 @@ fun InternalTunerEditorDialog(
                 },
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Bold,
-                modifier = Modifier.clickable { onCancel() },
+                modifier = Modifier.clickable(enabled = controlsEnabled) { onCancel() },
             )
         }
         if (isSky || isSkyLa) {
@@ -1297,7 +1301,7 @@ fun InternalTunerEditorDialog(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(min = 120.dp, max = 320.dp)
+                    .heightIn(min = 120.dp, max = 340.dp)
                     .then(
                         when (theme) {
                             AppTheme.SKY_UK_2000S -> Modifier
@@ -1332,11 +1336,12 @@ fun InternalTunerEditorDialog(
                 } else {
                     devices.forEachIndexed { idx, device ->
                         val isSelected = device.id == selectedDeviceId
-                        val kindLabel = when (device.sourceKind) {
-                            TunerSourceKind.ANDROID_TV_INPUT -> "Android TV Input"
-                            TunerSourceKind.USB_DVB -> "USB DVB"
-                            TunerSourceKind.LINUX_DVB -> "Linux DVB"
-                            TunerSourceKind.ANDROID_TUNER_HAL -> "Tuner HAL"
+                        val kindLabel = when {
+                            device.isVirtualTuner -> "LiveTV (Virtual)"
+                            device.sourceKind == TunerSourceKind.ANDROID_TV_INPUT -> "Android TV Input"
+                            device.sourceKind == TunerSourceKind.USB_DVB -> "USB DVB"
+                            device.sourceKind == TunerSourceKind.LINUX_DVB -> "Linux DVB"
+                            else -> "Tuner HAL"
                         }
                         Row(
                             modifier = Modifier
@@ -1358,23 +1363,53 @@ fun InternalTunerEditorDialog(
                                             .directvRaisedBevel(thickness = 1.5.dp)
                                     }
                                 )
-                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                                .padding(horizontal = 10.dp, vertical = 9.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = device.displayNameWithModel,
-                                    color = when (theme) {
-                                        AppTheme.SKY_UK_2000S -> if (isSelected) SkyUkColors.BannerHeaderText else SkyUkColors.TextWhite
-                                        AppTheme.SKY_LA_2003 -> if (isSelected) SkyLaColors.FocusTextGold else SkyLaColors.TextWhite
-                                        AppTheme.DIRECTV_90S -> RetroColors.TextBlack
-                                    },
-                                    fontSize = 15.sp,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    Text(
+                                        text = device.displayNameWithModel,
+                                        color = when (theme) {
+                                            AppTheme.SKY_UK_2000S -> if (isSelected) SkyUkColors.BannerHeaderText else SkyUkColors.TextWhite
+                                            AppTheme.SKY_LA_2003 -> if (isSelected) SkyLaColors.FocusTextGold else SkyLaColors.TextWhite
+                                            AppTheme.DIRECTV_90S -> RetroColors.TextBlack
+                                        },
+                                        fontSize = 15.sp,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f, fill = false),
+                                    )
+                                    if (isSelected) {
+                                        Box(
+                                            modifier = Modifier
+                                                .background(
+                                                    when (theme) {
+                                                        AppTheme.SKY_UK_2000S -> SkyUkColors.RoyalBlue
+                                                        AppTheme.SKY_LA_2003 -> Color(0xFF0A4CA8)
+                                                        AppTheme.DIRECTV_90S -> RetroColors.DirectvNavy
+                                                    }
+                                                )
+                                                .padding(horizontal = 6.dp, vertical = 2.dp),
+                                        ) {
+                                            Text(
+                                                text = strings.activeBadge,
+                                                color = when (theme) {
+                                                    AppTheme.SKY_UK_2000S -> SkyUkColors.FocusYellowTop
+                                                    AppTheme.SKY_LA_2003 -> SkyLaColors.AmberGoldBright
+                                                    AppTheme.DIRECTV_90S -> RetroColors.FocusGoldBright
+                                                },
+                                                fontSize = 10.sp,
+                                                fontWeight = FontWeight.ExtraBold,
+                                            )
+                                        }
+                                    }
+                                }
                                 Spacer(modifier = Modifier.height(2.dp))
                                 Text(
                                     text = "${device.standard}  •  $kindLabel",
@@ -1389,13 +1424,32 @@ fun InternalTunerEditorDialog(
                                     overflow = TextOverflow.Ellipsis,
                                 )
                             }
-                            RetroChoiceButton(
-                                label = if (isSelected) strings.activeBadge else strings.playlistSelectBtn,
-                                selected = isSelected,
-                                enabled = !isLoading,
-                                onClick = { onSelectDevice(device.id) },
-                                modifier = if (idx == 0) Modifier.focusRequester(initialFocus) else Modifier,
-                            )
+
+                            // 3 buttons next to each device: Use, Tune, Frequency List
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                RetroActionButton(
+                                    label = strings.playlistSelectBtn,
+                                    highlighted = !isSelected,
+                                    enabled = controlsEnabled,
+                                    onClick = { onUseDevice(device.id) },
+                                    modifier = if (idx == 0) Modifier.focusRequester(initialFocus) else Modifier,
+                                )
+                                RetroActionButton(
+                                    label = strings.tunerTuneBtn,
+                                    highlighted = false,
+                                    enabled = controlsEnabled && !device.isVirtualTuner,
+                                    onClick = { onTuneDevice(device.id) },
+                                )
+                                RetroActionButton(
+                                    label = strings.tunerFrequencyListBtn,
+                                    highlighted = false,
+                                    enabled = controlsEnabled,
+                                    onClick = { onOpenFrequencyList(device.id) },
+                                )
+                            }
                         }
                     }
                 }
@@ -1436,34 +1490,17 @@ fun InternalTunerEditorDialog(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                RetroActionButton(
-                    label = strings.playlistSaveAndUseBtn,
-                    highlighted = true,
-                    enabled = !isLoading && devices.isNotEmpty(),
-                    onClick = onSaveAndUse,
-                )
-                RetroActionButton(
-                    label = strings.playlistSaveOnlyBtn,
-                    highlighted = false,
-                    enabled = !isLoading && devices.isNotEmpty(),
-                    onClick = onSaveOnly,
-                )
-                RetroActionButton(
-                    label = strings.internalTunerRescanBtn,
-                    highlighted = false,
-                    enabled = !isLoading,
-                    onClick = onRefreshDevices,
-                    modifier = if (devices.isEmpty()) Modifier.focusRequester(initialFocus) else Modifier,
-                )
-            }
             RetroActionButton(
-                label = strings.playlistCancelBtn,
+                label = strings.internalTunerRescanBtn,
                 highlighted = false,
-                enabled = !isLoading,
+                enabled = controlsEnabled,
+                onClick = onRefreshDevices,
+                modifier = if (devices.isEmpty()) Modifier.focusRequester(initialFocus) else Modifier,
+            )
+            RetroActionButton(
+                label = strings.playlistCloseBtn,
+                highlighted = false,
+                enabled = controlsEnabled,
                 onClick = onCancel,
             )
         }

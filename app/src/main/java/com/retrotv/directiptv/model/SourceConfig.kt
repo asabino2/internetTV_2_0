@@ -285,6 +285,10 @@ data class AppConfig(
     val appThemeId: String = "",
     /** Selected DVB / ISDB-T / ATSC tuner device ID for the fixed Internal Tuner playlist. */
     val selectedTunerDeviceId: String = "",
+    /** Persisted scanned or manually added RF frequencies per physical tuner device. */
+    val tunerFrequencies: List<TunerFrequencyEntry> = emptyList(),
+    /** Persisted channels detected during RF frequency scans per physical tuner device. */
+    val scannedTunerChannels: List<ScannedTunerChannelRecord> = emptyList(),
     /** All user-created M3U/XMLTV playlist profiles (fixed Demo & Internal Tuner are managed separately). */
     val profiles: List<PlaylistProfile> = emptyList(),
     val activeProfileId: String = "",

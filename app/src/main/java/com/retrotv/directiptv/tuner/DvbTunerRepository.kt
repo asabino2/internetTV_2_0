@@ -1,6 +1,7 @@
 package com.retrotv.directiptv.tuner
 
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.hardware.usb.UsbDevice
 import android.hardware.usb.UsbManager
@@ -14,9 +15,11 @@ import com.retrotv.directiptv.model.Channel
 import com.retrotv.directiptv.model.EpgData
 import com.retrotv.directiptv.model.MissingEpgBehavior
 import com.retrotv.directiptv.model.Program
+import com.retrotv.directiptv.model.ScannedTunerChannelRecord
 import com.retrotv.directiptv.model.ServerStatsInfo
 import com.retrotv.directiptv.model.TunerChannelParams
 import com.retrotv.directiptv.model.TunerDeviceInfo
+import com.retrotv.directiptv.model.TunerFrequencyEntry
 import com.retrotv.directiptv.model.TunerSourceKind
 import com.retrotv.directiptv.model.TunerStatsInfo
 import java.io.File
@@ -49,7 +52,8 @@ class DvbTunerRepository(private val context: Context) {
                         ?.takeIf { it.isNotBlank() }
                         ?: "Android TV Tuner"
                     val pkg = input.serviceInfo?.packageName.orEmpty()
-                    val standard = inferStandardFromTvInput(input.id, label, pkg)
+                    val isVirtual = isVirtualTvInput(input.id, label, pkg)
+                    val standard = if (isVirtual) "LiveTV (Virtual)" else inferStandardFromTvInput(input.id, label, pkg)
                     val model = buildTvInputModelLabel(input, pkg)
                     val id = "tif:${input.id}"
                     detected[id] = TunerDeviceInfo(
@@ -58,6 +62,7 @@ class DvbTunerRepository(private val context: Context) {
                         model = model,
                         standard = standard,
                         sourceKind = TunerSourceKind.ANDROID_TV_INPUT,
+                        isVirtualTuner = isVirtual,
                         tvInputId = input.id,
                     )
                 }
@@ -99,7 +104,26 @@ class DvbTunerRepository(private val context: Context) {
             }
         }
 
-        // 4. Android TV Tuner HAL hardware feature (Android 11+ built-in DVB/ISDB-T/ATSC HAL)
+        // 4. External Android DVB-T Driver app (Martin Marinov `info.martinmarinov.dvbdriver` / `dtvdriver://`, used by DVB Televizor)
+        runCatching {
+            val driverInfo = AndroidDvbDriverClient.resolveInstalledDriver(context)
+            if (driverInfo != null) {
+                val id = ANDROID_DVB_DRIVER_DEVICE_ID
+                val modelLabel = driverInfo.appLabel.takeIf {
+                    it.isNotBlank() && !it.equals("Driver DVB-T", ignoreCase = true)
+                } ?: driverInfo.packageName
+                detected[id] = TunerDeviceInfo(
+                    id = id,
+                    name = "Driver DVB-T",
+                    model = modelLabel,
+                    standard = "DVB-T / DVB-T2 / DVB-C",
+                    sourceKind = TunerSourceKind.ANDROID_DVB_DRIVER,
+                    isVirtualTuner = false,
+                )
+            }
+        }
+
+        // 5. Android TV Tuner HAL hardware feature (Android 11+ built-in DVB/ISDB-T/ATSC HAL)
         if (detected.isEmpty()) {
             val hasHalTuner = runCatching {
                 context.packageManager.hasSystemFeature("android.hardware.tv.tuner")
@@ -121,14 +145,22 @@ class DvbTunerRepository(private val context: Context) {
     }
 
     /**
-     * Loads channels and broadcast EPG programs for the selected tuner device.
+     * Loads channels and broadcast EPG programs for the selected tuner device,
+     * merging live Android TV Input Framework channels with any persisted scanned channels
+     * and applying saved manual/scanned RF frequency parameters.
      */
     fun loadChannelsAndEpg(
         device: TunerDeviceInfo,
         nowMs: Long,
         missingEpgBehavior: MissingEpgBehavior,
+        savedFrequencies: List<TunerFrequencyEntry> = emptyList(),
+        scannedChannels: List<ScannedTunerChannelRecord> = emptyList(),
     ): TunerLoadResult {
-        val tifInputId = device.tvInputId ?: findBestMatchingTvInputId()
+        val tifInputId = if (device.sourceKind == TunerSourceKind.ANDROID_DVB_DRIVER) {
+            null
+        } else {
+            device.tvInputId ?: if (!device.isVirtualTuner) findBestMatchingTvInputId() else null
+        }
         val channels = mutableListOf<Channel>()
         val programsByChannelKey = LinkedHashMap<String, MutableList<Program>>()
         val channelNameToKey = LinkedHashMap<String, String>()
@@ -143,6 +175,76 @@ class DvbTunerRepository(private val context: Context) {
                 channelNameToKey[k] = v
             }
         }
+
+        // Apply saved manual/edited frequency overrides (symbolRate, FEC, frequencyLabel) to matching channels
+        val deviceFreqs = savedFrequencies.filter { it.deviceId == device.id }
+        if (deviceFreqs.isNotEmpty() && channels.isNotEmpty()) {
+            for (i in channels.indices) {
+                val ch = channels[i]
+                val tp = ch.tunerParams ?: continue
+                val matchedFreq = deviceFreqs.firstOrNull { f ->
+                    (tp.frequencyHz != null && kotlin.math.abs(tp.frequencyHz - f.frequencyHz) <= 500_000L)
+                }
+                if (matchedFreq != null) {
+                    channels[i] = ch.copy(
+                        tunerParams = tp.copy(
+                            frequencyHz = matchedFreq.frequencyHz,
+                            frequencyLabel = matchedFreq.frequencyMhzLabel,
+                            symbolRate = matchedFreq.symbolRate.ifBlank { tp.symbolRate },
+                            fec = matchedFreq.fec.ifBlank { tp.fec },
+                            standard = matchedFreq.standard.ifBlank { tp.standard },
+                        )
+                    )
+                }
+            }
+        }
+
+        // Merge any persisted scanned channels not already present from TIF
+        val existingIds = channels.map { it.id }.toHashSet()
+        val existingUris = channels.mapNotNull { it.tunerParams?.tvChannelUri?.takeIf { u -> u.isNotBlank() } }.toHashSet()
+        scannedChannels.filter { it.deviceId == device.id }.forEach { rec ->
+            if (rec.id !in existingIds && (rec.tvChannelUri.isBlank() || rec.tvChannelUri !in existingUris)) {
+                val freqEntry = deviceFreqs.firstOrNull { kotlin.math.abs(it.frequencyHz - rec.frequencyHz) <= 500_000L }
+                val effectiveHz = freqEntry?.frequencyHz ?: rec.frequencyHz
+                val effectiveSr = freqEntry?.symbolRate?.ifBlank { rec.symbolRate } ?: rec.symbolRate
+                val effectiveFec = freqEntry?.fec?.ifBlank { rec.fec } ?: rec.fec
+                val effectiveStd = freqEntry?.standard?.ifBlank { rec.standard } ?: rec.standard.ifBlank { device.standard }
+                val fallbackStreamUrl = if (device.sourceKind == TunerSourceKind.ANDROID_DVB_DRIVER) {
+                    "dvbdriver://${device.id}/${effectiveHz}/${rec.serviceId}"
+                } else {
+                    "dvb://${device.id}/${effectiveHz}/${rec.number}"
+                }
+                channels.add(
+                    Channel(
+                        id = rec.id,
+                        number = rec.number,
+                        name = rec.name,
+                        callsign = buildCallsign(rec.name),
+                        streamUrl = rec.tvChannelUri.ifBlank { fallbackStreamUrl },
+                        groupTitle = effectiveStd.ifBlank { "DTV" },
+                        tvgId = rec.id,
+                        tvgName = rec.name,
+                        tunerParams = TunerChannelParams(
+                            tunerInputId = rec.tvInputId.ifBlank { device.tvInputId },
+                            tvChannelUri = rec.tvChannelUri.ifBlank { null },
+                            tunerDeviceId = device.id,
+                            tunerDeviceName = device.name,
+                            tunerDeviceModel = device.model,
+                            standard = effectiveStd,
+                            frequencyHz = effectiveHz.takeIf { it > 0L },
+                            frequencyLabel = formatFrequencyHz(effectiveHz.takeIf { it > 0L }),
+                            symbolRate = effectiveSr,
+                            fec = effectiveFec,
+                            virtualChannel = rec.virtualChannel,
+                            realChannel = rec.realChannel.ifBlank { rec.number.toString() },
+                            serviceId = rec.serviceId,
+                            pmtPid = rec.pmtPid,
+                        ),
+                    )
+                )
+            }
+        }
+        channels.sortBy { it.number }
 
         val rawEpg = EpgData(
             programsByChannelKey = programsByChannelKey,
@@ -162,6 +264,102 @@ class DvbTunerRepository(private val context: Context) {
             epgData = finalEpg,
             device = device,
         )
+    }
+
+    /**
+     * Reads the read-only list of channel names for a virtual LiveTV tuner.
+     */
+    fun loadVirtualTunerChannelNames(device: TunerDeviceInfo): List<String> {
+        val inputId = device.tvInputId ?: return emptyList()
+        val queried = queryTifChannelsAndPrograms(inputId, device, System.currentTimeMillis())
+        return queried.first.map { ch ->
+            val vNum = ch.tunerParams?.virtualChannel?.takeIf { it.isNotBlank() } ?: ch.number.toString()
+            "$vNum  —  ${ch.name}"
+        }
+    }
+
+    /**
+     * Queries all TIF channels currently exposed by this tuner device (used during RF frequency scanning).
+     */
+    fun queryRawDeviceChannels(device: TunerDeviceInfo): List<Channel> {
+        if (device.sourceKind == TunerSourceKind.ANDROID_DVB_DRIVER) return emptyList()
+        val inputId = device.tvInputId ?: if (!device.isVirtualTuner) findBestMatchingTvInputId() else null
+        if (inputId.isNullOrBlank()) return emptyList()
+        return queryTifChannelsAndPrograms(inputId, device, System.currentTimeMillis()).first
+    }
+
+    /**
+     * Probes a single RF frequency against the tuner's available Android TIF channels.
+     * Matches by explicit frequency (±750 kHz), inferred physical RF channel (e.g. UHF 24),
+     * or major channel number when OEM TIF hides raw RF frequency metadata.
+     */
+    fun probeFrequency(
+        device: TunerDeviceInfo,
+        freqEntry: TunerFrequencyEntry,
+        availableDeviceChannels: List<Channel>,
+    ): List<ScannedTunerChannelRecord> {
+        if (availableDeviceChannels.isEmpty()) return emptyList()
+        val expectedPhysical = inferPhysicalRfChannel(freqEntry.frequencyHz, freqEntry.standard)
+        val expectedRfNum = expectedPhysical.filter { it.isDigit() }.toIntOrNull()
+
+        val matched = availableDeviceChannels.filter { ch ->
+            val tp = ch.tunerParams ?: return@filter false
+            val freqMatch = tp.frequencyHz != null &&
+                kotlin.math.abs(tp.frequencyHz - freqEntry.frequencyHz) <= 750_000L
+            val rfNumOfChannel = tp.realChannel.filter { it.isDigit() }.toIntOrNull()
+            val rfMatch = (expectedPhysical.isNotBlank() && tp.realChannel.equals(expectedPhysical, ignoreCase = true)) ||
+                (expectedRfNum != null && rfNumOfChannel != null && rfNumOfChannel == expectedRfNum && tp.frequencyHz == null)
+            freqMatch || rfMatch
+        }
+        return matched.map { ch ->
+            val tp = ch.tunerParams
+            ScannedTunerChannelRecord(
+                id = "scan_${device.id}_${ch.id}",
+                deviceId = device.id,
+                frequencyHz = freqEntry.frequencyHz,
+                number = ch.number,
+                name = ch.name,
+                virtualChannel = tp?.virtualChannel.orEmpty(),
+                realChannel = tp?.realChannel?.ifBlank { expectedPhysical }.orEmpty(),
+                standard = freqEntry.standard.ifBlank { tp?.standard.orEmpty() },
+                symbolRate = freqEntry.symbolRate.ifBlank { tp?.symbolRate.orEmpty() },
+                fec = freqEntry.fec.ifBlank { tp?.fec.orEmpty() },
+                tvInputId = tp?.tunerInputId.orEmpty(),
+                tvChannelUri = tp?.tvChannelUri.orEmpty(),
+            )
+        }
+    }
+
+    /**
+     * Returns the TV's native Tuner Setup / Scan Intent if exposed by the Android TV Input service.
+     */
+    fun getNativeTunerSetupIntent(device: TunerDeviceInfo): Intent? = runCatching {
+        if (device.sourceKind == TunerSourceKind.ANDROID_DVB_DRIVER) return null
+        val tvInputManager = context.getSystemService(Context.TV_INPUT_SERVICE) as? TvInputManager ?: return null
+        val targetId = device.tvInputId ?: findBestMatchingTvInputId() ?: return null
+        val info = tvInputManager.tvInputList.firstOrNull { it.id == targetId } ?: return null
+        info.createSetupIntent()
+    }.getOrNull()
+
+    /**
+     * Collects all channels associated with a specific RF [freqEntry] on [device],
+     * combining persisted scanned channels with any live TIF channels matching that frequency.
+     */
+    fun getChannelsForFrequency(
+        device: TunerDeviceInfo,
+        freqEntry: TunerFrequencyEntry,
+        scannedChannels: List<ScannedTunerChannelRecord>,
+    ): List<ScannedTunerChannelRecord> {
+        val result = LinkedHashMap<String, ScannedTunerChannelRecord>()
+        scannedChannels
+            .filter { it.deviceId == device.id && kotlin.math.abs(it.frequencyHz - freqEntry.frequencyHz) <= 750_000L }
+            .forEach { result[it.id] = it }
+
+        val tifChannels = queryRawDeviceChannels(device)
+        probeFrequency(device, freqEntry, tifChannels).forEach { rec ->
+            result.putIfAbsent(rec.id, rec)
+        }
+        return result.values.sortedBy { it.number }
     }
 
     private fun findBestMatchingTvInputId(): String? = runCatching {
@@ -189,6 +387,11 @@ class DvbTunerRepository(private val context: Context) {
             TvContract.Channels.COLUMN_TRANSPORT_STREAM_ID,
             TvContract.Channels.COLUMN_SERVICE_ID,
             TvContract.Channels.COLUMN_INTERNAL_PROVIDER_DATA,
+            TvContract.Channels.COLUMN_INTERNAL_PROVIDER_ID,
+            TvContract.Channels.COLUMN_INTERNAL_PROVIDER_FLAG1,
+            TvContract.Channels.COLUMN_INTERNAL_PROVIDER_FLAG2,
+            TvContract.Channels.COLUMN_INTERNAL_PROVIDER_FLAG3,
+            TvContract.Channels.COLUMN_INTERNAL_PROVIDER_FLAG4,
             TvContract.Channels.COLUMN_SERVICE_TYPE,
         )
 
@@ -211,6 +414,11 @@ class DvbTunerRepository(private val context: Context) {
                 val tsidIdx = cursor.getColumnIndex(TvContract.Channels.COLUMN_TRANSPORT_STREAM_ID)
                 val sidIdx = cursor.getColumnIndex(TvContract.Channels.COLUMN_SERVICE_ID)
                 val dataIdx = cursor.getColumnIndex(TvContract.Channels.COLUMN_INTERNAL_PROVIDER_DATA)
+                val provIdIdx = cursor.getColumnIndex(TvContract.Channels.COLUMN_INTERNAL_PROVIDER_ID)
+                val f1Idx = cursor.getColumnIndex(TvContract.Channels.COLUMN_INTERNAL_PROVIDER_FLAG1)
+                val f2Idx = cursor.getColumnIndex(TvContract.Channels.COLUMN_INTERNAL_PROVIDER_FLAG2)
+                val f3Idx = cursor.getColumnIndex(TvContract.Channels.COLUMN_INTERNAL_PROVIDER_FLAG3)
+                val f4Idx = cursor.getColumnIndex(TvContract.Channels.COLUMN_INTERNAL_PROVIDER_FLAG4)
                 val svcTypeIdx = cursor.getColumnIndex(TvContract.Channels.COLUMN_SERVICE_TYPE)
 
                 var seq = 1
@@ -223,6 +431,10 @@ class DvbTunerRepository(private val context: Context) {
                     val tsid = if (tsidIdx >= 0) cursor.getInt(tsidIdx) else 0
                     val sid = if (sidIdx >= 0) cursor.getInt(sidIdx) else 0
                     val providerBytes = if (dataIdx >= 0) cursor.getBlob(dataIdx) else null
+                    val providerId = if (provIdIdx >= 0) cursor.getString(provIdIdx).orEmpty().trim() else ""
+                    val providerFlags = listOf(f1Idx, f2Idx, f3Idx, f4Idx).mapNotNull { idx ->
+                        if (idx >= 0 && !cursor.isNull(idx)) cursor.getLong(idx) else null
+                    }
                     val serviceType = if (svcTypeIdx >= 0) cursor.getString(svcTypeIdx).orEmpty() else ""
 
                     val chUri = TvContract.buildChannelUri(rowId).toString()
@@ -235,6 +447,8 @@ class DvbTunerRepository(private val context: Context) {
                         standard = standard,
                         tsid = tsid,
                         serviceId = sid,
+                        providerId = providerId,
+                        providerFlags = providerFlags,
                     )
                     val channelKey = "tuner_${rowId}"
 
@@ -447,6 +661,8 @@ class DvbTunerRepository(private val context: Context) {
     }
 
     companion object {
+        const val ANDROID_DVB_DRIVER_DEVICE_ID = "dvbdriver:info.martinmarinov.dvbdriver"
+
         data class UsbDvbMatch(
             val displayName: String,
             val modelLabel: String,
@@ -485,6 +701,43 @@ class DvbTunerRepository(private val context: Context) {
         )
 
         private val REALTEK_DVB_PIDS = setOf(0x2832, 0x2838, 0x2831, 0x2834, 0x2836, 0x2837, 0x283A, 0x283B)
+
+        fun isVirtualTvInput(
+            inputId: String,
+            label: String,
+            packageName: String,
+        ): Boolean {
+            val combined = "$inputId $label $packageName".lowercase(Locale.US)
+            // Explicit physical hardware tuner keywords take precedence
+            val hardwareKeywords = listOf(
+                "dvb", "isdb", "atsc", "dtmb", "usb", "demod", "hal.tuner",
+                "amlogic", "mediatek", "mtk.tv", "realtek", "broadcom", "hisilicon",
+                "sony.dtv", "tcl.tv", "hisense.tv", "philips.tv", "antenna", "cable", "satellite",
+            )
+            if (hardwareKeywords.any { combined.contains(it) }) return false
+
+            val virtualKeywords = listOf(
+                "com.google.android.tv",
+                "com.google.android.videos",
+                "livetv",
+                "live_tv",
+                "live tv",
+                "livechannels",
+                "live channels",
+                "virtual",
+                "pluto",
+                "plex",
+                "tubi",
+                "xumo",
+                "haystack",
+                "tvplus",
+                "iptv",
+                "ott",
+                "streaming",
+                "cloudtv",
+            )
+            return virtualKeywords.any { combined.contains(it) }
+        }
 
         fun matchUsbDvbDevice(usb: UsbDevice): UsbDvbMatch? {
             val vid = usb.vendorId
@@ -618,19 +871,44 @@ class DvbTunerRepository(private val context: Context) {
             standard: String,
             tsid: Int,
             serviceId: Int,
+            providerId: String = "",
+            providerFlags: List<Long> = emptyList(),
         ): ParsedRfMetadata {
-            val rawText = providerBytes?.let { runCatching { String(it, Charsets.UTF_8) }.getOrNull() }.orEmpty()
+            val rawText = buildString {
+                if (providerBytes != null) {
+                    runCatching { append(String(providerBytes, Charsets.UTF_8)) }
+                }
+                if (providerId.isNotBlank()) {
+                    append(' ')
+                    append(providerId)
+                }
+            }
 
             val freqMatch = Regex(
                 """(?i)(?:freq(?:uency)?(?:_?hz|_?khz|_?mhz)?)["']?\s*[:=]\s*["']?([0-9]+(?:\.[0-9]+)?)"""
             ).find(rawText)?.groupValues?.getOrNull(1)
-            val freqHz: Long? = freqMatch?.let { raw ->
+            var freqHz: Long? = freqMatch?.let { raw ->
                 val asDouble = raw.toDoubleOrNull() ?: return@let null
                 when {
                     asDouble < 2_000.0 -> (asDouble * 1_000_000.0).toLong()
                     asDouble < 2_000_000.0 -> (asDouble * 1_000.0).toLong()
                     else -> asDouble.toLong()
                 }
+            }
+
+            // Fallback 1: check Android TV internal_provider_flag1..4 for Hz/kHz broadcast frequencies
+            if (freqHz == null) {
+                for (flag in providerFlags) {
+                    when {
+                        flag in 47_000_000L..900_000_000L -> { freqHz = flag; break }
+                        flag in 47_000L..900_000L -> { freqHz = flag * 1_000L; break }
+                    }
+                }
+            }
+
+            // Fallback 2: scan binary internal_provider_data for 32-bit LE/BE broadcast frequency ints
+            if (freqHz == null && providerBytes != null && providerBytes.size >= 4) {
+                freqHz = extractBinaryFrequencyHz(providerBytes)
             }
 
             val symMatch = Regex(
@@ -657,10 +935,13 @@ class DvbTunerRepository(private val context: Context) {
                 (!rfChMatch.isNullOrBlank() && rfChMatch != displayNumber && displayNumber.isNotBlank())
             val virtualChannel = if (hasVirtual) displayNumber else ""
 
+            val flagPhysicalCh = providerFlags.firstOrNull { it in 2L..69L }?.let { "UHF $it" }.orEmpty()
+
             val realChannel = when {
                 !rfChMatch.isNullOrBlank() -> rfChMatch
                 freqHz != null -> inferPhysicalRfChannel(freqHz, standard)
                     .ifBlank { displayNumber.substringBefore('.').substringBefore('-') }
+                flagPhysicalCh.isNotBlank() -> flagPhysicalCh
                 tsid > 0 && serviceId > 0 -> "TS $tsid / SID $serviceId"
                 displayNumber.isNotBlank() -> displayNumber.substringBefore('.').substringBefore('-')
                 else -> ""
@@ -676,7 +957,41 @@ class DvbTunerRepository(private val context: Context) {
             )
         }
 
-        private fun inferPhysicalRfChannel(freqHz: Long, standard: String): String {
+        /**
+         * Scans raw binary OEM `internal_provider_data` for aligned 32-bit LE or BE integers
+         * in standard VHF/UHF broadcast bands (47–900 MHz in Hz or kHz).
+         */
+        fun extractBinaryFrequencyHz(bytes: ByteArray): Long? {
+            if (bytes.size < 4) return null
+            for (i in 0..(bytes.size - 4)) {
+                val le = ((bytes[i].toInt() and 0xFF)) or
+                    ((bytes[i + 1].toInt() and 0xFF) shl 8) or
+                    ((bytes[i + 2].toInt() and 0xFF) shl 16) or
+                    ((bytes[i + 3].toInt() and 0xFF) shl 24)
+                val leLong = le.toLong() and 0xFFFFFFFFL
+                if (leLong in 47_000_000L..900_000_000L && (leLong % 1_000L == 0L)) return leLong
+
+                val be = ((bytes[i].toInt() and 0xFF) shl 24) or
+                    ((bytes[i + 1].toInt() and 0xFF) shl 16) or
+                    ((bytes[i + 2].toInt() and 0xFF) shl 8) or
+                    (bytes[i + 3].toInt() and 0xFF)
+                val beLong = be.toLong() and 0xFFFFFFFFL
+                if (beLong in 47_000_000L..900_000_000L && (beLong % 1_000L == 0L)) return beLong
+            }
+            for (i in 0..(bytes.size - 4)) {
+                val le = ((bytes[i].toInt() and 0xFF)) or
+                    ((bytes[i + 1].toInt() and 0xFF) shl 8) or
+                    ((bytes[i + 2].toInt() and 0xFF) shl 16) or
+                    ((bytes[i + 3].toInt() and 0xFF) shl 24)
+                val leLong = le.toLong() and 0xFFFFFFFFL
+                if (leLong in 47_000L..900_000L && (leLong % 100L == 0L || leLong % 143L == 0L || leLong % 1000L == 143L)) {
+                    return leLong * 1_000L
+                }
+            }
+            return null
+        }
+
+        fun inferPhysicalRfChannel(freqHz: Long, standard: String): String {
             val mhz = freqHz / 1_000_000.0
             val std = standard.uppercase(Locale.US)
             return when {

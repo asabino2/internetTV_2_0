@@ -53,7 +53,9 @@ import com.retrotv.directiptv.model.AudioTrackStatsInfo
 import com.retrotv.directiptv.model.SubtitleTrackOption
 import com.retrotv.directiptv.model.SubtitleTrackStatsInfo
 import com.retrotv.directiptv.player.PlaybackStatus
+import com.retrotv.directiptv.tuner.DvbFrequencyCatalog
 import com.retrotv.directiptv.ui.components.ChannelBannerOverlay
+import com.retrotv.directiptv.ui.components.DeleteFrequencyConfirmDialog
 import com.retrotv.directiptv.ui.components.DeletePlaylistConfirmDialog
 import com.retrotv.directiptv.ui.components.DirectvEpgOverlay
 import com.retrotv.directiptv.ui.components.InternalTunerEditorDialog
@@ -66,6 +68,10 @@ import com.retrotv.directiptv.ui.components.StreamStatsDialog
 import com.retrotv.directiptv.ui.components.TeletextFullscreenOverlay
 import com.retrotv.directiptv.ui.components.TrackDialogItem
 import com.retrotv.directiptv.ui.components.TrackSelectorDialog
+import com.retrotv.directiptv.ui.components.TunerFrequencyChannelsDialog
+import com.retrotv.directiptv.ui.components.TunerFrequencyEditorDialog
+import com.retrotv.directiptv.ui.components.TunerFrequencyListDialog
+import com.retrotv.directiptv.ui.components.TunerScanProgressDialog
 import com.retrotv.directiptv.ui.theme.AppTheme
 import com.retrotv.directiptv.ui.theme.LocalAppTheme
 import com.retrotv.directiptv.ui.theme.RetroColors
@@ -82,8 +88,15 @@ fun MainScreen(
     viewModel: MainViewModel,
     onPickM3uFile: () -> Unit,
     onPickXmltvFile: () -> Unit,
+    onOpenNativeTunerSetup: () -> Unit = {},
+    onLaunchDvbDriver: () -> Unit = {},
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    LaunchedEffect(viewModel) {
+        viewModel.dvbDriverConnectRequests.collect {
+            onLaunchDvbDriver()
+        }
+    }
     val strings = state.strings
     val appTheme = state.appTheme
     val currentChannel = state.currentChannel
@@ -252,11 +265,19 @@ fun MainScreen(
                 )
             }
 
+            val isTunerSubModal = state.overlayMode == OverlayMode.TUNER_EDITOR ||
+                state.overlayMode == OverlayMode.TUNER_COUNTRY_PICKER ||
+                state.overlayMode == OverlayMode.TUNER_SCANNING ||
+                state.overlayMode == OverlayMode.TUNER_FREQUENCY_LIST ||
+                state.overlayMode == OverlayMode.TUNER_FREQUENCY_EDITOR ||
+                state.overlayMode == OverlayMode.TUNER_FREQUENCY_DELETE_CONFIRM ||
+                state.overlayMode == OverlayMode.TUNER_FREQUENCY_CHANNELS
+
             val isSettingsStack = state.overlayMode == OverlayMode.SETTINGS ||
                 state.overlayMode == OverlayMode.PLAYLIST_MANAGER ||
                 state.overlayMode == OverlayMode.PLAYLIST_EDITOR ||
                 state.overlayMode == OverlayMode.PLAYLIST_DELETE_CONFIRM ||
-                state.overlayMode == OverlayMode.TUNER_EDITOR ||
+                isTunerSubModal ||
                 state.overlayMode == OverlayMode.LANGUAGE_DIALOG ||
                 state.overlayMode == OverlayMode.THEME_DIALOG
 
@@ -586,7 +607,7 @@ fun MainScreen(
             if (state.overlayMode == OverlayMode.PLAYLIST_MANAGER ||
                 state.overlayMode == OverlayMode.PLAYLIST_EDITOR ||
                 state.overlayMode == OverlayMode.PLAYLIST_DELETE_CONFIRM ||
-                state.overlayMode == OverlayMode.TUNER_EDITOR
+                isTunerSubModal
             ) {
                 Box(
                     modifier = Modifier
@@ -650,8 +671,8 @@ fun MainScreen(
                 }
             }
 
-            // 8e. Internal Tuner Device Picker Popup (shown when editing the fixed Internal Tuner playlist)
-            if (state.overlayMode == OverlayMode.TUNER_EDITOR) {
+            // 8e. Internal Tuner Device Picker Popup (3 buttons per device: Use, Tune, Frequency List)
+            if (isTunerSubModal) {
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
@@ -660,14 +681,137 @@ fun MainScreen(
                 ) {
                     InternalTunerEditorDialog(
                         devices = state.availableTunerDevices,
-                        selectedDeviceId = state.editingTunerDeviceId,
+                        selectedDeviceId = state.config.selectedTunerDeviceId,
+                        isActiveLayer = state.overlayMode == OverlayMode.TUNER_EDITOR,
                         errorMessage = state.editorErrorMessage,
                         isLoading = state.isLoadingContent,
-                        onSelectDevice = { id -> viewModel.selectEditingTunerDevice(id) },
+                        onUseDevice = { id -> viewModel.useTunerDeviceNow(id) },
+                        onTuneDevice = { id -> viewModel.openTunerCountryPicker(id) },
+                        onOpenFrequencyList = { id -> viewModel.openTunerFrequencyList(id) },
                         onRefreshDevices = { viewModel.refreshTunerDevices() },
-                        onSaveAndUse = { viewModel.saveInternalTunerSelection(activateImmediately = true) },
-                        onSaveOnly = { viewModel.saveInternalTunerSelection(activateImmediately = false) },
                         onCancel = { viewModel.closeInternalTunerEditor() },
+                    )
+                }
+            }
+
+            // 8f. Country Selector Popup for DVB/ISDB-T/ATSC RF Frequency Scan
+            if (state.overlayMode == OverlayMode.TUNER_COUNTRY_PICKER) {
+                val countryItems = DvbFrequencyCatalog.COUNTRIES.map { c ->
+                    TrackDialogItem(label = c.displayName, isCurrentlyActive = false)
+                }
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(Color(0xBB000000)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    TrackSelectorDialog(
+                        title = strings.tunerCountryPickerTitle,
+                        subtitle = strings.tunerCountryPickerSubtitle,
+                        items = countryItems,
+                        emptyMessage = "",
+                        focusedIndex = state.focusedDialogIndex,
+                        onSelectIndex = { idx -> viewModel.startTunerCountryScan(idx) },
+                        onDismiss = { viewModel.closeTunerCountryPicker() },
+                    )
+                }
+            }
+
+            // 8g. Live RF Frequency Scan Progress Popup
+            if (state.overlayMode == OverlayMode.TUNER_SCANNING) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(Color(0xBB000000)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    TunerScanProgressDialog(
+                        scanState = state.tunerScanState,
+                        onStopOrClose = { viewModel.stopOrCloseTunerScan() },
+                        onOpenNativeTvSetup = onOpenNativeTunerSetup,
+                    )
+                }
+            }
+
+            // 8h. Frequency List Popup (physical tuner: RF frequencies + Channels/Edit/Delete/Add; virtual LiveTV tuner: read-only channels)
+            if (state.overlayMode == OverlayMode.TUNER_FREQUENCY_LIST ||
+                state.overlayMode == OverlayMode.TUNER_FREQUENCY_EDITOR ||
+                state.overlayMode == OverlayMode.TUNER_FREQUENCY_DELETE_CONFIRM ||
+                state.overlayMode == OverlayMode.TUNER_FREQUENCY_CHANNELS
+            ) {
+                val targetDevice = state.availableTunerDevices.firstOrNull { it.id == state.targetTunerDeviceId }
+                if (targetDevice != null) {
+                    val deviceFreqs = state.config.tunerFrequencies.filter { it.deviceId == targetDevice.id }
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(Color(0xBB000000)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        TunerFrequencyListDialog(
+                            device = targetDevice,
+                            frequencies = deviceFreqs,
+                            virtualChannelNames = state.virtualTunerChannelNames,
+                            isActiveLayer = state.overlayMode == OverlayMode.TUNER_FREQUENCY_LIST,
+                            onAddManual = { viewModel.openAddManualFrequency() },
+                            onOpenChannels = { entry -> viewModel.openFrequencyChannels(entry) },
+                            onEditFrequency = { entry -> viewModel.openEditFrequency(entry) },
+                            onRequestDeleteFrequency = { entry -> viewModel.requestDeleteFrequency(entry) },
+                            onDismiss = { viewModel.closeTunerFrequencyList() },
+                        )
+                    }
+                }
+            }
+
+            // 8i. Manual Add / Edit RF Frequency Popup (Frequency required; Symbol Rate & FEC optional)
+            if (state.overlayMode == OverlayMode.TUNER_FREQUENCY_EDITOR) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(Color(0xCC000000)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    TunerFrequencyEditorDialog(
+                        isEditing = state.editingFrequencyId != null,
+                        frequencyText = state.editingFrequencyRaw,
+                        symbolRateText = state.editingSymbolRateRaw,
+                        fecText = state.editingFecRaw,
+                        errorMessage = state.editorErrorMessage,
+                        onFieldsChanged = { f, sr, fec -> viewModel.updateEditingFrequencyFields(f, sr, fec) },
+                        onSave = { viewModel.saveEditingFrequency() },
+                        onCancel = { viewModel.closeTunerFrequencyEditor() },
+                    )
+                }
+            }
+
+            // 8j. Delete Frequency Confirmation Popup
+            if (state.overlayMode == OverlayMode.TUNER_FREQUENCY_DELETE_CONFIRM && state.pendingDeleteFrequency != null) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(Color(0xCC000000)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    DeleteFrequencyConfirmDialog(
+                        entry = state.pendingDeleteFrequency!!,
+                        onConfirmDelete = { viewModel.confirmDeleteFrequency() },
+                        onCancel = { viewModel.cancelDeleteFrequency() },
+                    )
+                }
+            }
+
+            // 8k. Channels on Frequency Popup (triggered by "Canais" button on a physical frequency row)
+            if (state.overlayMode == OverlayMode.TUNER_FREQUENCY_CHANNELS && state.viewingFrequencyEntry != null) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(Color(0xCC000000)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    TunerFrequencyChannelsDialog(
+                        entry = state.viewingFrequencyEntry!!,
+                        channels = state.viewingFrequencyChannels,
+                        onDismiss = { viewModel.closeFrequencyChannels() },
                     )
                 }
             }
